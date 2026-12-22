@@ -407,6 +407,30 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      # GitHub's Windows image has no unzip since Git for Windows 2.56.1.windows.2 (actions/runner-images#15504)
+      # and flutter-action calls it. Stand-in around the tar.exe that ships with Windows; nothing is downloaded.
+      # Skipped by itself once the image has unzip again.
+      - name: Provide unzip when the image has none
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null 2>&1; then
+            shim="$RUNNER_TEMP/unzip-shim"
+            mkdir -p "$shim"
+            cat > "$shim/unzip" <<'EOF'
+          #!/bin/bash
+          # accepts only the call flutter-action makes: unzip -q -o ARCHIVE -d DIR
+          set -euo pipefail
+          if [ "$#" -ne 5 ] || [ "$1 $2 $4" != "-q -o -d" ]; then
+            echo "unzip stand-in: unsupported arguments: $*" >&2
+            exit 2
+          fi
+          mkdir -p "$5"
+          /c/Windows/System32/tar.exe -xf "$(cygpath -w "$3")" -C "$(cygpath -w "$5")"
+          EOF
+            chmod +x "$shim/unzip"
+            cygpath -w "$shim" >> "$GITHUB_PATH"
+          fi
+
       - name: Install flutter
         uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0
         with:
