@@ -121,6 +121,24 @@ def patch_hbb_config(root: pathlib.Path) -> bool:
     text, did = replace_once(text, pattern, replacement, path, marker)
     changed = changed or did
 
+    # A login challenge carries ONE salt. With a hashed preset (password "00..." +
+    # "salt") that is the preset salt, so a local password hashed with a random salt
+    # could never match. A newly set local password is therefore hashed with the
+    # preset salt. The old hash is being replaced, so changing the salt is safe here.
+    marker = "// RDGEN_PRESET_PASSWORD: local_salt"
+    pattern = r"        Self::ensure_permanent_password_salt\(config\);\n(?=        let h1 = )"
+    replacement = """        // RDGEN_PRESET_PASSWORD: local_salt
+        let (preset_storage, preset_salt) = Self::get_preset_password_storage_and_salt();
+        if !preset_salt.is_empty()
+            && preset_permanent_password_storage_is_usable_for_auth(&preset_storage, &preset_salt)
+        {
+            config.salt = preset_salt;
+        }
+        Self::ensure_permanent_password_salt(config);
+"""
+    text, did = replace_once(text, pattern, replacement, path, marker)
+    changed = changed or did
+
     if changed:
         write_file(path, text)
     return changed
