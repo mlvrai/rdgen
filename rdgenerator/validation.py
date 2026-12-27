@@ -26,7 +26,7 @@ _RULES = {
     'compname': (100, _NAME, _NAME_HINT),
     'androidappid': (150, r'[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+', "Enter an id such as com.example.client."),
     'serverIP': (260, _HOST, "Enter a host name or an IP address."),
-    'serverPort': (5, r'[0-9]+', "Enter a port number from 1 to 65532."),
+    'serverPort': (5, r'[1-9][0-9]*', "Enter a port number from 1 to 65532."),
     'key': (200, _KEY, "Enter the public key of the server (base64)."),
     'apiServer': (300, r'(?:https?://)?' + _HOST + _PATH, _URL_HINT),
     'urlLink': (300, _URL, _URL_HINT),

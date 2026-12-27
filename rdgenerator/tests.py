@@ -358,7 +358,8 @@ class BuildValueTests(SimpleTestCase):
 
     def test_port(self):
         self.assertEqual(clean_value('serverPort', ' 21116 '), '21116')
-        for value in ('0', '65533', '99999', '21116/tcp', ':21116', '21116-21119', '-1', '٢١'):
+        # bash reads a leading zero as octal: 08080 stops the step that writes the server and the key
+        for value in ('0', '65533', '99999', '21116/tcp', ':21116', '21116-21119', '-1', '٢١', '08080', '02111'):
             with self.subTest(value=value):
                 self.assertIn('serverPort', self._api(serverPort=value)[1])
 
