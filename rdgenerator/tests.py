@@ -7,6 +7,7 @@ from unittest import mock
 import pyzipper
 from django.conf import settings
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.urls import Resolver404, resolve
 
 from .api_views import validate_generate_params
 from .forms import GenerateForm
@@ -173,3 +174,40 @@ class RunnerEndpointHardeningTests(TestCase):
         resp = self.client.post('/updategh', data=json.dumps({'uuid': '../x', 'status': 'ok'}),
                                 content_type='application/json')
         self.assertEqual(resp.status_code, 403)
+
+
+class RouteTests(SimpleTestCase):
+    """The proxy in front of this app lets only the runner endpoints through.
+    A route that matches more than its exact path walks around that list:
+    "/generator/../get_zip" is "/get_zip" for the proxy."""
+
+    ROUTES = ['', 'generator', 'check_for_file', 'download', 'updategh', 'get_png',
+              'save_custom_client', 'get_zip', 'cleanzip', 'api/generate', 'api/status']
+
+    def test_exact_paths_resolve(self):
+        for route in self.ROUTES:
+            with self.subTest(route=route):
+                resolve('/' + route)
+
+    def test_only_the_exact_path_resolves(self):
+        for route in self.ROUTES[1:]:
+            for path in (f'/{route}/', f'//{route}', f'/{route}//', f'/{route}x', f'/{route}\n',
+                         f'/{route}\r\n', f'/{route};x', f'/{route}/../get_zip', f'/{route}/./',
+                         f'/get_zip/../{route}', f'/x/{route}', f'/./{route}', f'/ {route}'):
+                with self.subTest(path=path):
+                    self.assertRaises(Resolver404, resolve, path)
+        for path in ('//', '/\n', '/../'):
+            with self.subTest(path=path):
+                self.assertRaises(Resolver404, resolve, path)
+
+    def test_known_bypasses_get_404(self):
+        for path in ('/generator/../get_zip', '/generator/.%2e/get_zip', '/generator/..%2Fget_zip',
+                     '/generator/%2e%2e/get_zip', '/generator/%2E%2E%2fget_zip', '/generator//../get_zip',
+                     '/generator%0A', '/generator%0a/../get_zip', '/check_for_file/..%2Fget_zip',
+                     '/download/../get_png', '/startgh/../updategh', '/creategh/../updategh',
+                     '/startgh', '/creategh', '/get_zip%0A', '/updategh/', '/api/generate%0A',
+                     '/api/../generator'):
+            for method in ('get', 'post'):
+                with self.subTest(path=path, method=method):
+                    resp = getattr(self.client, method)(path, HTTP_HOST='127.0.0.1')
+                    self.assertEqual(resp.status_code, 404)

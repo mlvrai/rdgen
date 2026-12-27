@@ -622,13 +622,6 @@ def get_png(request):
 
     return response
 
-def create_github_run(myuuid):
-    new_github_run = GithubRun(
-        uuid=myuuid,
-        status="Starting generator...please wait"
-    )
-    new_github_run.save()
-
 def update_github_run(request):
     data = json.loads(request.body)
     myuuid = data.get('uuid')
@@ -677,37 +670,6 @@ def resize_and_encode_icon(imagefile):
     #print(resized64)
     return resized64
  
-#the following is used when accessed from an external source, like the rustdesk api server
-def startgh(request):
-    #print(request)
-    data_ = json.loads(request.body)
-    ####from here run the github action, we need user, repo, access token.
-    url = 'https://api.github.com/repos/'+_settings.GHUSER+'/'+_settings.REPONAME+'/actions/workflows/generator-'+data_.get('platform')+'.yml/dispatches'  
-    data = {
-        "ref": _settings.GHBRANCH,
-        "inputs":{
-            "server":data_.get('server'),
-            "key":data_.get('key'),
-            "apiServer":data_.get('apiServer'),
-            "custom":data_.get('custom'),
-            "uuid":data_.get('uuid'),
-            "iconlink":data_.get('iconlink'),
-            "logolink":data_.get('logolink'),
-            "appname":data_.get('appname'),
-            "extras":data_.get('extras'),
-            "filename":data_.get('filename')
-        }
-    } 
-    headers = {
-        'Accept':  'application/vnd.github+json',
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer '+_settings.GHBEARER,
-        'X-GitHub-Api-Version': '2026-03-10'
-    }
-    response = requests.post(url, json=data, headers=headers)
-    logger.info("%s", response)
-    return HttpResponse(status=204)
-
 def save_png(file, uuid, domain, name):
     file_save_path = "png/%s/%s" % (uuid, name)
     Path("png/%s" % uuid).mkdir(parents=True, exist_ok=True)
