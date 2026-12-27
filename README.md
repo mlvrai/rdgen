@@ -26,6 +26,7 @@ Save your configuration from the rdgen web interface, or generate your own, then
 
 ## Notes
 
+- In this fork the generator pages and `/api/*` have no login and answer only on the server itself (`127.0.0.1` or `localhost`, for example through an SSH tunnel). Through a proxy only the endpoints that the GitHub runners call are served.
 - Icons should be square (256x256 recommended)
 - Avoid special characters or non-English characters in app name and file name
 - Build time is currently 30 - 45 minutes

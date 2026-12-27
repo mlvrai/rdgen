@@ -211,3 +211,39 @@ class RouteTests(SimpleTestCase):
                 with self.subTest(path=path, method=method):
                     resp = getattr(self.client, method)(path, HTTP_HOST='127.0.0.1')
                     self.assertEqual(resp.status_code, 404)
+
+
+class LocalOnlyTests(TestCase):
+    """The generator pages and the API answer only to a request made on the server itself."""
+
+    LOCAL = ['/', '/generator', '/check_for_file', '/download', '/api/generate', '/api/status']
+    RUNNER = ['/updategh', '/get_png', '/save_custom_client', '/get_zip', '/cleanzip']
+
+    def _found(self, path, **headers):
+        self.client.raise_request_exception = False
+        resp = self.client.get(path, **headers)
+        # a missing parameter is an error of the view, so the view was reached
+        return resp.status_code != 404
+
+    def test_local_request_reaches_the_view(self):
+        for host in ('127.0.0.1:3150', 'localhost:8080', '[::1]:3150', '127.0.0.1'):
+            for path in ('/', '/generator', '/download', '/api/generate', '/api/status'):
+                with self.subTest(path=path, host=host):
+                    self.assertTrue(self._found(path, HTTP_HOST=host))
+
+    def test_request_through_the_proxy_gets_404(self):
+        for path in self.LOCAL:
+            for headers in ({'HTTP_HOST': 'rdgen.example.com'},
+                            {'HTTP_HOST': 'rdgen:3150'},
+                            {'HTTP_HOST': '127.0.0.1.example.com'},
+                            {'HTTP_HOST': '127.0.0.1', 'HTTP_X_FORWARDED_FOR': '127.0.0.1'},
+                            {'HTTP_HOST': '127.0.0.1', 'HTTP_X_FORWARDED_FOR': ''},
+                            {'HTTP_HOST': 'localhost', 'HTTP_X_REAL_IP': '192.0.2.1'}):
+                with self.subTest(path=path, headers=headers):
+                    self.assertFalse(self._found(path, **headers))
+
+    def test_runner_endpoints_work_through_the_proxy(self):
+        for path in self.RUNNER:
+            with self.subTest(path=path):
+                self.assertTrue(self._found(path, HTTP_HOST='rdgen.example.com',
+                                            HTTP_X_FORWARDED_FOR='192.0.2.1'))
