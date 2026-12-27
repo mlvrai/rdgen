@@ -193,6 +193,49 @@ class RunnerEndpointHardeningTests(TestCase):
         self.assertEqual(resp.status_code, 403)
 
 
+class CleanzipTests(TestCase):
+    """cleanzip is reachable without auth: it deletes the inputs of the run whose uuid it is given,
+    and only the runners of that run know the uuid."""
+
+    setUp = GeneratorViewTests.setUp
+
+    def _order(self):
+        github = mock.Mock(status_code=200)
+        github.json.return_value = {'workflow_run_id': 1, 'html_url': ''}
+        with mock.patch('rdgenerator.views.requests.post', return_value=github) as post:
+            result = generate_custom_client(validate_generate_params({'exename': 'client'})[0],
+                                            'https://rdgen.example.com')
+        inputs = post.call_args.kwargs['json']['inputs']
+        # the log of the workflow is public and shows the inputs of the dispatch
+        self.assertNotIn(result['uuid'], json.dumps(inputs))
+        return result['uuid'], json.loads(inputs['zip_url'])['file']
+
+    def _clean(self, value):
+        return self.client.post('/cleanzip', data=json.dumps({'uuid': value}), content_type='application/json')
+
+    def _zips(self):
+        return set(os.listdir('temp_zips'))
+
+    def test_runner_deletes_the_inputs_of_its_run_only(self):
+        run, name = self._order()
+        _, other = self._order()
+        self.assertEqual(self.client.get('/get_zip', {'filename': name}).status_code, 200)
+        # two jobs of the Windows workflow call it, the second one finds nothing
+        for _ in range(2):
+            self.assertEqual(self._clean(run).status_code, 200)
+            self.assertEqual(self._zips(), {other})
+
+    def test_nobody_else_deletes_anything(self):
+        _, name = self._order()
+        shown = name[len('secrets_'):-len('.zip')]
+        for value in ('secrets_', 'secrets', '-', 'a', '.zip', name, shown, shown[:36], '', None, ['secrets_'],
+                      '../temp_zips', '11111111-2222-3333-4444-555555555555'):
+            with self.subTest(value=value):
+                self._clean(value)
+                self.assertEqual(self._zips(), {name})
+        self.assertEqual(self._clean('secrets_').status_code, 403)
+
+
 class RouteTests(SimpleTestCase):
     """The proxy in front of this app lets only the runner endpoints through.
     A route that matches more than its exact path walks around that list:

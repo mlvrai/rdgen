@@ -1,3 +1,4 @@
+import hashlib
 import io
 import logging
 from pathlib import Path
@@ -32,6 +33,15 @@ def _safe_parts(uuid_val, filename):
     if filename is not None and (not _NAME_RE.match(filename) or filename.startswith('.')):
         return False
     return True
+
+
+def _zip_name(run_uuid):
+    """File name of the encrypted inputs of a run in temp_zips/.
+
+    The public log of the workflow shows this name. The uuid of the run must not be readable from it: it is
+    masked there, and it is all that a runner needs to upload the built files (save_custom_client).
+    """
+    return "secrets_%s.zip" % hashlib.sha256(run_uuid.encode()).hexdigest()[:32]
 
 
 def _norm_hex_color(value):
@@ -372,7 +382,7 @@ def generate_custom_client(params, full_url):
     }
 
     temp_json_path = f"data_{uuid.uuid4()}.json"
-    zip_filename = f"secrets_{uuid.uuid4()}.zip"
+    zip_filename = _zip_name(myuuid)
     zip_path = "temp_zips/%s" % (zip_filename)
     Path("temp_zips").mkdir(parents=True, exist_ok=True)
 
@@ -715,25 +725,19 @@ def save_custom_client(request):
     return HttpResponse("File saved successfully!")
 
 def cleanup_secrets(request):
-    # Pass the UUID as a query param or in JSON body
-    data = json.loads(request.body)
-    my_uuid = data.get('uuid')
-    
-    if not my_uuid:
-        return HttpResponse("Missing UUID", status=400)
-
-    # 1. Find the files in your temp directory matching the UUID
-    temp_dir = os.path.join('temp_zips')
-    
-    # We look for any file starting with 'secrets_' and containing the uuid
-    for filename in os.listdir(temp_dir):
-        if my_uuid in filename and filename.endswith('.zip'):
-            file_path = os.path.join(temp_dir, filename)
-            try:
-                os.remove(file_path)
-                logger.info(f"Successfully deleted {file_path}")
-            except OSError as e:
-                logger.warning(f"Error deleting file: {e}")
+    # Called by the runners once they have the zip. Reachable without auth, so it deletes the inputs of
+    # exactly one run, named by its uuid; a part of a file name must match nothing.
+    my_uuid = json.loads(request.body).get('uuid')
+    if not isinstance(my_uuid, str) or not _UUID_RE.match(my_uuid):
+        return HttpResponseForbidden("Invalid request")
+    file_path = os.path.join('temp_zips', _zip_name(my_uuid))
+    try:
+        os.remove(file_path)
+        logger.info(f"Successfully deleted {file_path}")
+    except FileNotFoundError:
+        pass  # another job of the same run was first
+    except OSError as e:
+        logger.warning(f"Error deleting file: {e}")
 
     return HttpResponse("Cleanup successful", status=200)
 
