@@ -4,12 +4,9 @@ import re
 from django import forms
 from PIL import Image
 
-logger = logging.getLogger(__name__)
+from .validation import FIELDS, clean_value
 
-# App/company names are interpolated into single/double-quoted bash sed
-# scripts in every generator workflow: & \ | corrupt the substitution
-# silently, ' " $ ` break shell quoting, CR/LF break sed addressing.
-UNSAFE_NAME_CHARS = re.compile(r'[&\\|\'"$`\r\n]')
+logger = logging.getLogger(__name__)
 
 # Theme colours are interpolated into 0xAARRGGBB Dart literals by the
 # workflow patch. Accept the same forms a user types in a colour picker, but
@@ -151,20 +148,15 @@ class GenerateForm(forms.Form):
             except Exception as e: # Catch any other image processing errors
                 raise forms.ValidationError(f"Error processing icon: {e}")
 
-    def _reject_unsafe_name_chars(self, field):
-        value = self.cleaned_data.get(field, '')
-        if value and UNSAFE_NAME_CHARS.search(value):
-            raise forms.ValidationError(
-                "Contains characters unsupported in build scripts "
-                "(& \\ | ' \" $ `, newlines)."
-            )
-        return value
-
-    def clean_appname(self):
-        return self._reject_unsafe_name_chars('appname')
-
-    def clean_compname(self):
-        return self._reject_unsafe_name_chars('compname')
+    def clean(self):
+        cleaned = super().clean()
+        for field in FIELDS:
+            if field in cleaned:
+                try:
+                    cleaned[field] = clean_value(field, cleaned[field])
+                except ValueError as e:
+                    self.add_error(field, str(e))
+        return cleaned
 
     def _clean_hex_color(self, field):
         """Accept #RRGGBB or RRGGBB; return canonical #RRGGBB or ''."""

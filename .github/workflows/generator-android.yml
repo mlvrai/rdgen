@@ -134,8 +134,10 @@ jobs:
 
       - name: Set rdgen value
         if: ${{ env.rdgen == 'false' }}
+        env:
+          RDGEN_APISERVER: ${{ env.apiServer }}
         run: |
-          echo "STATUS_URL=${{ env.apiServer }}/api/updategh" >> $GITHUB_ENV
+          echo "STATUS_URL=${RDGEN_APISERVER}/api/updategh" >> $GITHUB_ENV
 
       - name: Install dependencies
         run: |
@@ -198,21 +200,28 @@ jobs:
         continue-on-error: true
         if: ${{ inputs.app_version != '' }}
         shell: bash
+        env:
+          RDGEN_APP_VERSION: ${{ inputs.app_version }}
         run: |
-          sed -i -e 's|^version = ".*"|version = "${{ inputs.app_version }}"|' ./Cargo.toml
-          sed -i '/name = "rustdesk"/ {n; s/version = ".*"/version = "${{ inputs.app_version }}"/}' ./Cargo.lock
+          # an input of the dispatch, so it did not pass the check of decrypt-secrets
+          [[ "${RDGEN_APP_VERSION}" =~ ^[0-9A-Za-z.+-]+$ ]] || { echo "::error::app_version has a character that is not allowed"; exit 1; }
+          sed -i -e 's|^version = ".*"|version = "'"${RDGEN_APP_VERSION}"'"|' ./Cargo.toml
+          sed -i '/name = "rustdesk"/ {n; s/version = ".*"/version = "'"${RDGEN_APP_VERSION}"'"/}' ./Cargo.lock
           grep '^version = ' ./Cargo.toml
 
       - name: Apply allow_custom_update patch
         continue-on-error: true
         if: ${{ env.update_public_key != '' }}
         shell: bash
+        env:
+          RDGEN_DOWNLOADLINK: ${{ env.downloadLink }}
+          RDGEN_UPDATE_PUBLIC_KEY: ${{ env.update_public_key }}
         run: |
           curl -sSL -o allow_custom_update.py https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/.github/patches/allow_custom_update.py
           python3 allow_custom_update.py \
             --rustdesk-root . \
-            --update-url "${{ env.downloadLink}}/api/version/latest" \
-            --ed25519-public-key "${{ env.update_public_key }}"
+            --update-url "${RDGEN_DOWNLOADLINK}/api/version/latest" \
+            --ed25519-public-key "${RDGEN_UPDATE_PUBLIC_KEY}"
 
       - name: Patch Android Manifest and Gradle for AGP 8+
         run: |
@@ -322,6 +331,10 @@ jobs:
       - name: icon stuff
         if: ${{ env.iconlink_url != 'false' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_ICONLINK_URL: ${{ env.iconlink_url }}
+          RDGEN_ICONLINK_FILE: ${{ env.iconlink_file }}
+          RDGEN_ICONLINK_UUID: ${{ env.iconlink_uuid }}
         with:
           timeout_minutes: 5
           max_attempts: 3
@@ -331,7 +344,7 @@ jobs:
             mv ./res/icon.ico ./res/icon.ico.bak
             mv ./res/icon.png ./res/icon.png.bak
             mv ./res/tray-icon.ico ./res/tray-icon.ico.bak
-            wget -T 30 -t 2 -O ./res/icon.png ${{ env.iconlink_url }}/get_png?filename=${{ env.iconlink_file }}"&"uuid=${{ env.iconlink_uuid }}
+            wget -T 30 -t 2 -O ./res/icon.png "${RDGEN_ICONLINK_URL}/get_png?filename=${RDGEN_ICONLINK_FILE}&uuid=${RDGEN_ICONLINK_UUID}"
             mv ./res/32x32.png ./res/32x32.png.bak
             mv ./res/64x64.png ./res/64x64.png.bak
             mv ./res/128x128.png ./res/128x128.png.bak
@@ -403,52 +416,57 @@ jobs:
         if: env.appname != 'rustdesk'
         continue-on-error: true
         shell: bash
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
+          RDGEN_COMPNAME: ${{ env.compname }}
         run: |
-          sed -i -e 's|description = "RustDesk Remote Desktop"|description = "${{ env.appname }}"|' ./Cargo.toml
-          sed -i -e 's|ProductName = "RustDesk"|ProductName = "${{ env.appname }}"|' ./Cargo.toml
-          sed -i -e 's|FileDescription = "RustDesk Remote Desktop"|FileDescription = "${{ env.appname }}"|' ./Cargo.toml
-          sed -i -e 's|OriginalFilename = "rustdesk.exe"|OriginalFilename = "${{ env.appname }}.exe"|' ./Cargo.toml
-          sed -i 's|name = "RustDesk"|name = "${{ env.appname }}"|' ./Cargo.toml
-          sed -i -e 's|description = "RustDesk Remote Desktop"|description = "${{ env.appname }}"|' ./libs/portable/Cargo.toml
-          sed -i -e 's|ProductName = "RustDesk"|ProductName = "${{ env.appname }}"|' ./libs/portable/Cargo.toml
-          sed -i -e 's|FileDescription = "RustDesk Remote Desktop"|FileDescription = "${{ env.appname }}"|' ./libs/portable/Cargo.toml
-          sed -i -e 's|OriginalFilename = "rustdesk.exe"|OriginalFilename = "${{ env.appname }}.exe"|' ./libs/portable/Cargo.toml
-          sed -i -e 's|const APP_PREFIX: \&str = "rustdesk";|const APP_PREFIX: \&str = "${{ env.appname }}";|' ./libs/portable/src/main.rs
-          find ./src/lang -name "*.rs" -exec sed -i -e 's|RustDesk|${{ env.appname }}|' {} \;
-          sed -i -e 's|RustDesk|${{ env.appname }}|' ./flutter/android/app/src/main/res/values/strings.xml
-          sed -i -e "s|title: 'RustDesk'|title: '${{ env.appname }}'|" ./flutter/lib/main.dart
-          sed -i -e "s|return 'RustDesk';|return '${{ env.appname }}';|" ./flutter/lib/web/bridge.dart
-          sed -i 's|android:label="RustDesk"|android:label="${{ env.appname }}"|' ./flutter/android/app/src/main/AndroidManifest.xml
-          sed -i 's|android:label="RustDesk Input"|android:label="${{ env.appname }} Input"|' ./flutter/android/app/src/main/AndroidManifest.xml
-          sed -i 's|RustDesk is Open|${{ env.appname }} is Open|' ./flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/BootReceiver.kt
-          sed -i 's|Show Rustdesk|Show ${{ env.appname }}|' ./flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/FloatingWindowService.kt
-          sed -i 's|"RustDesk"|"${{ env.appname }}"|' ./flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainService.kt
-          sed -i 's|"RustDesk Service|"${{ env.appname }} Service|' ./flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainService.kt
-          sed -i 's|RustDesk|${{ env.appname }}|' ./flutter/lib/main.dart
-          sed -i 's|"RustDesk"|"${{ env.appname }}"|' ./flutter/lib/desktop/widgets/tabbar_widget.dart
-          sed -i 's|"RustDesk"|"${{ env.appname }}"|' ./libs/hbb_common/src/config.rs
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./Cargo.toml
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./libs/portable/Cargo.toml
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./src/main.rs
-          sed -i -e 's|Purslane Ltd.|${{ env.compname }}|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e 's|Purslane Ltd.|${{ env.compname }}|' ./Cargo.toml
-          sed -i -e 's|Purslane Ltd.|${{ env.compname }}|' ./libs/portable/Cargo.toml
-          sed -i -e 's|Purslane Ltd|${{ env.compname }}|' ./src/main.rs
+          sed -i -e 's|description = "RustDesk Remote Desktop"|description = "'"${RDGEN_APPNAME}"'"|' ./Cargo.toml
+          sed -i -e 's|ProductName = "RustDesk"|ProductName = "'"${RDGEN_APPNAME}"'"|' ./Cargo.toml
+          sed -i -e 's|FileDescription = "RustDesk Remote Desktop"|FileDescription = "'"${RDGEN_APPNAME}"'"|' ./Cargo.toml
+          sed -i -e 's|OriginalFilename = "rustdesk.exe"|OriginalFilename = "'"${RDGEN_APPNAME}"'.exe"|' ./Cargo.toml
+          sed -i 's|name = "RustDesk"|name = "'"${RDGEN_APPNAME}"'"|' ./Cargo.toml
+          sed -i -e 's|description = "RustDesk Remote Desktop"|description = "'"${RDGEN_APPNAME}"'"|' ./libs/portable/Cargo.toml
+          sed -i -e 's|ProductName = "RustDesk"|ProductName = "'"${RDGEN_APPNAME}"'"|' ./libs/portable/Cargo.toml
+          sed -i -e 's|FileDescription = "RustDesk Remote Desktop"|FileDescription = "'"${RDGEN_APPNAME}"'"|' ./libs/portable/Cargo.toml
+          sed -i -e 's|OriginalFilename = "rustdesk.exe"|OriginalFilename = "'"${RDGEN_APPNAME}"'.exe"|' ./libs/portable/Cargo.toml
+          sed -i -e 's|const APP_PREFIX: \&str = "rustdesk";|const APP_PREFIX: \&str = "'"${RDGEN_APPNAME}"'";|' ./libs/portable/src/main.rs
+          find ./src/lang -name "*.rs" -exec sed -i -e 's|RustDesk|'"${RDGEN_APPNAME}"'|' {} \;
+          sed -i -e 's|RustDesk|'"${RDGEN_APPNAME}"'|' ./flutter/android/app/src/main/res/values/strings.xml
+          sed -i -e "s|title: 'RustDesk'|title: '${RDGEN_APPNAME}'|" ./flutter/lib/main.dart
+          sed -i -e "s|return 'RustDesk';|return '${RDGEN_APPNAME}';|" ./flutter/lib/web/bridge.dart
+          sed -i 's|android:label="RustDesk"|android:label="'"${RDGEN_APPNAME}"'"|' ./flutter/android/app/src/main/AndroidManifest.xml
+          sed -i 's|android:label="RustDesk Input"|android:label="'"${RDGEN_APPNAME}"' Input"|' ./flutter/android/app/src/main/AndroidManifest.xml
+          sed -i 's|RustDesk is Open|'"${RDGEN_APPNAME}"' is Open|' ./flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/BootReceiver.kt
+          sed -i 's|Show Rustdesk|Show '"${RDGEN_APPNAME}"'|' ./flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/FloatingWindowService.kt
+          sed -i 's|"RustDesk"|"'"${RDGEN_APPNAME}"'"|' ./flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainService.kt
+          sed -i 's|"RustDesk Service|"'"${RDGEN_APPNAME}"' Service|' ./flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainService.kt
+          sed -i 's|RustDesk|'"${RDGEN_APPNAME}"'|' ./flutter/lib/main.dart
+          sed -i 's|"RustDesk"|"'"${RDGEN_APPNAME}"'"|' ./flutter/lib/desktop/widgets/tabbar_widget.dart
+          sed -i 's|"RustDesk"|"'"${RDGEN_APPNAME}"'"|' ./libs/hbb_common/src/config.rs
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./Cargo.toml
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./libs/portable/Cargo.toml
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./src/main.rs
+          sed -i -e 's|Purslane Ltd.|'"${RDGEN_COMPNAME}"'|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e 's|Purslane Ltd.|'"${RDGEN_COMPNAME}"'|' ./Cargo.toml
+          sed -i -e 's|Purslane Ltd.|'"${RDGEN_COMPNAME}"'|' ./libs/portable/Cargo.toml
+          sed -i -e 's|Purslane Ltd|'"${RDGEN_COMPNAME}"'|' ./src/main.rs
 
       - name: change url to custom
         if: env.urlLink != 'https://rustdesk.com'
         continue-on-error: true
         shell: bash
+        env:
+          RDGEN_URLLINK: ${{ env.urlLink }}
         run: |  
-          sed -i -e 's|Homepage: https://rustdesk.com|Homepage: ${{ env.urlLink }}|' ./build.py
-          sed -i -e "s|launchUrl(Uri.parse('https://rustdesk.com'));|launchUrl(Uri.parse('${{ env.urlLink }}'));|" ./flutter/lib/common.dart
-          sed -i -e "s|launchUrlString('https://rustdesk.com');|launchUrlString('${{ env.urlLink }}');|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${{ env.urlLink }}/privacy.html')|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e "s|const url = 'https://rustdesk.com/';|const url = '${{ env.urlLink }}';|" ./flutter/lib/mobile/pages/settings_page.dart
-          sed -i -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${{ env.urlLink }}/privacy.html')|" ./flutter/lib/mobile/pages/settings_page.dart
-          sed -i -e "s|child: Text('rustdesk.com',|child: Text('${{ env.urlLink }}',|" ./flutter/lib/mobile/pages/settings_page.dart
-          sed -i -e "s|https://rustdesk.com/privacy.html|${{ env.urlLink }}/privacy.html|" ./flutter/lib/desktop/pages/install_page.dart
+          sed -i -e 's|Homepage: https://rustdesk.com|Homepage: '"${RDGEN_URLLINK}"'|' ./build.py
+          sed -i -e "s|launchUrl(Uri.parse('https://rustdesk.com'));|launchUrl(Uri.parse('${RDGEN_URLLINK}'));|" ./flutter/lib/common.dart
+          sed -i -e "s|launchUrlString('https://rustdesk.com');|launchUrlString('${RDGEN_URLLINK}');|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${RDGEN_URLLINK}/privacy.html')|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e "s|const url = 'https://rustdesk.com/';|const url = '${RDGEN_URLLINK}';|" ./flutter/lib/mobile/pages/settings_page.dart
+          sed -i -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${RDGEN_URLLINK}/privacy.html')|" ./flutter/lib/mobile/pages/settings_page.dart
+          sed -i -e "s|child: Text('rustdesk.com',|child: Text('${RDGEN_URLLINK}',|" ./flutter/lib/mobile/pages/settings_page.dart
+          sed -i -e "s|https://rustdesk.com/privacy.html|${RDGEN_URLLINK}/privacy.html|" ./flutter/lib/desktop/pages/install_page.dart
 
       # Android never file-reads custom_.txt — the config must be handed to the
       # native side. Both the server (Kotlin FFI.startServer) and the FFI init
@@ -456,11 +474,13 @@ jobs:
       # read_custom_client() runs and presets the password + permissions.
       - name: Embed custom config for Android
         shell: bash
+        env:
+          RDGEN_CUSTOM: ${{ env.custom }}
         run: |
           KOTLIN=./flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainService.kt
           DART=./flutter/lib/models/native_model.dart
-          sed -i -E "s|FFI\.startServer\(configPath, (homePath, )?\"\"\)|FFI.startServer(configPath, \1\"${{ env.custom }}\")|" "$KOTLIN"
-          sed -i "s|customClientConfig: '',|customClientConfig: '${{ env.custom }}',|" "$DART"
+          sed -i -E "s|FFI\.startServer\(configPath, (homePath, )?\"\"\)|FFI.startServer(configPath, \1\"${RDGEN_CUSTOM}\")|" "$KOTLIN"
+          sed -i "s|customClientConfig: '',|customClientConfig: '${RDGEN_CUSTOM}',|" "$DART"
           echo "--- verify ---"
           grep -n 'FFI.startServer(configPath' "$KOTLIN" | sed 's/\(.\{80\}\).*/\1.../'
           grep -n 'customClientConfig:' "$DART" | sed 's/\(.\{80\}\).*/\1.../'
@@ -507,13 +527,17 @@ jobs:
         if: env.downloadLink != 'https://rustdesk.com/download'
         continue-on-error: true
         shell: bash
+        env:
+          RDGEN_DOWNLOADLINK: ${{ env.downloadLink }}
         run: |
-          sed -i -e 's|https://rustdesk.com/download|${{ env.downloadLink }}|' ./flutter/lib/desktop/pages/desktop_home_page.dart
-          sed -i -e 's|https://rustdesk.com/download|${{ env.downloadLink }}|' ./flutter/lib/mobile/pages/connection_page.dart
-          sed -i -e 's|https://rustdesk.com/download|${{ env.downloadLink }}|' ./src/ui/index.tis
+          sed -i -e 's|https://rustdesk.com/download|'"${RDGEN_DOWNLOADLINK}"'|' ./flutter/lib/desktop/pages/desktop_home_page.dart
+          sed -i -e 's|https://rustdesk.com/download|'"${RDGEN_DOWNLOADLINK}"'|' ./flutter/lib/mobile/pages/connection_page.dart
+          sed -i -e 's|https://rustdesk.com/download|'"${RDGEN_DOWNLOADLINK}"'|' ./src/ui/index.tis
 
       - name: allow custom.txt
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_CUSTOM: ${{ env.custom }}
         with:
           timeout_minutes: 5
           max_attempts: 3
@@ -526,7 +550,7 @@ jobs:
             python forcePresetPassword.py
             wget https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/.github/patches/removeSetupServerTip.diff
             git apply removeSetupServerTip.diff
-            echo -n '${{ env.custom }}' > ./custom_.txt
+            echo -n "${RDGEN_CUSTOM}" > ./custom_.txt
 
       - name: apply theme colors
         shell: bash
@@ -644,6 +668,9 @@ jobs:
       - name: Build rustdesk
         shell: bash
         env:
+          RDGEN_CUSTOM: ${{ env.custom }}
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_VERSION: ${{ env.VERSION }}
           JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
         run: |
           export PATH=/usr/lib/jvm/java-17-openjdk-amd64/bin:$PATH
@@ -656,50 +683,50 @@ jobs:
             mkdir -p ./flutter/android/app/src/main/jniLibs/arm64-v8a
             cp ${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so ./flutter/android/app/src/main/jniLibs/arm64-v8a/
             cp ./target/${{ matrix.job.target }}/release/liblibrustdesk.so ./flutter/android/app/src/main/jniLibs/arm64-v8a/librustdesk.so
-            echo -n "${{ env.custom }}" | cat > ./flutter/assets/custom_.txt
+            echo -n "${RDGEN_CUSTOM}" | cat > ./flutter/assets/custom_.txt
             #sed -i '/^    - assets\//a\    - assets/custom_.txt' ./flutter/pubspec.yaml
             # build flutter
             pushd flutter
             flutter build apk "--${{ matrix.job.reltype }}" --target-platform android-arm64 --split-per-abi
-            mv build/app/outputs/flutter-apk/app-arm64-v8a-${{ matrix.job.reltype }}.apk ../rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk
+            mv build/app/outputs/flutter-apk/app-arm64-v8a-${{ matrix.job.reltype }}.apk ../rustdesk-"${RDGEN_VERSION}"-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk
             ;;
             armv7-linux-androideabi)
               mkdir -p ./flutter/android/app/src/main/jniLibs/armeabi-v7a
               cp ${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/arm-linux-androideabi/libc++_shared.so ./flutter/android/app/src/main/jniLibs/armeabi-v7a/
               cp ./target/${{ matrix.job.target }}/release/liblibrustdesk.so ./flutter/android/app/src/main/jniLibs/armeabi-v7a/librustdesk.so
-              echo -n "${{ env.custom }}" | cat > ./flutter/assets/custom_.txt
+              echo -n "${RDGEN_CUSTOM}" | cat > ./flutter/assets/custom_.txt
               #sed -i '/^    - assets\//a\    - assets/custom_.txt' ./flutter/pubspec.yaml
               # build flutter
               pushd flutter
               flutter build apk "--${{ matrix.job.reltype }}" --target-platform android-arm --split-per-abi
-              mv build/app/outputs/flutter-apk/app-armeabi-v7a-${{ matrix.job.reltype }}.apk ../rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk
+              mv build/app/outputs/flutter-apk/app-armeabi-v7a-${{ matrix.job.reltype }}.apk ../rustdesk-"${RDGEN_VERSION}"-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk
             ;;
             x86_64-linux-android)
               mkdir -p ./flutter/android/app/src/main/jniLibs/x86_64
               cp ${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so ./flutter/android/app/src/main/jniLibs/x86_64/
               cp ./target/${{ matrix.job.target }}/release/liblibrustdesk.so ./flutter/android/app/src/main/jniLibs/x86_64/librustdesk.so
-              echo -n "${{ env.custom }}" | cat > ./flutter/assets/custom_.txt
+              echo -n "${RDGEN_CUSTOM}" | cat > ./flutter/assets/custom_.txt
               #sed -i '/^    - assets\//a\    - assets/custom_.txt' ./flutter/pubspec.yaml
               # build flutter
               pushd flutter
               flutter build apk "--${{ matrix.job.reltype }}" --target-platform android-x64 --split-per-abi
-              mv build/app/outputs/flutter-apk/app-x86_64-${{ matrix.job.reltype }}.apk ../rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk
+              mv build/app/outputs/flutter-apk/app-x86_64-${{ matrix.job.reltype }}.apk ../rustdesk-"${RDGEN_VERSION}"-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk
             ;;
             i686-linux-android)
               mkdir -p ./flutter/android/app/src/main/jniLibs/x86
               cp ${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/i686-linux-android/libc++_shared.so ./flutter/android/app/src/main/jniLibs/x86/
               cp ./target/${{ matrix.job.target }}/release/liblibrustdesk.so ./flutter/android/app/src/main/jniLibs/x86/librustdesk.so
-              echo -n "${{ env.custom }}" | cat > ./flutter/assets/custom_.txt
+              echo -n "${RDGEN_CUSTOM}" | cat > ./flutter/assets/custom_.txt
               #sed -i '/^    - assets\//a\    - assets/custom_.txt' ./flutter/pubspec.yaml
               # build flutter
               pushd flutter
               flutter build apk "--${{ matrix.job.reltype }}" --target-platform android-x86 --split-per-abi
-              mv build/app/outputs/flutter-apk/app-x86-${{ matrix.job.reltype }}.apk ../rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk
+              mv build/app/outputs/flutter-apk/app-x86-${{ matrix.job.reltype }}.apk ../rustdesk-"${RDGEN_VERSION}"-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk
             ;;
           esac
           popd
           mkdir -p signed-apk; pushd signed-apk
-          mv ../rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk ./${{ env.filename }}-${{ matrix.job.arch }}.apk
+          mv ../rustdesk-"${RDGEN_VERSION}"-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk ./"${RDGEN_FILENAME}"-${{ matrix.job.arch }}.apk
           popd
       
       - uses: r0adkll/sign-android-release@349ebdef58775b1e0d8099458af0816dc79b6407 # v1
@@ -721,13 +748,15 @@ jobs:
 
       - name: Prefer signed APK when available
         shell: bash
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
         run: |
           # sign-android-release writes *-signed.apk next to the input but the
           # send steps below use the plain name: promote the signed file so the
           # server always receives the best available signature (release key
           # when present, debug fallback otherwise). Server-side names unchanged.
-          plain="./signed-apk/${{ env.filename }}-${{ matrix.job.arch }}.apk"
-          signed="./signed-apk/${{ env.filename }}-${{ matrix.job.arch }}-signed.apk"
+          plain="./signed-apk/${RDGEN_FILENAME}-${{ matrix.job.arch }}.apk"
+          signed="./signed-apk/${RDGEN_FILENAME}-${{ matrix.job.arch }}-signed.apk"
           if [ -f "$signed" ]; then
             mv "$signed" "$plain"
             echo "Using release-signed APK: $plain"
@@ -739,24 +768,32 @@ jobs:
       - name: send file to rdgen server
         if: ${{ env.rdgen == 'true' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_UUID: ${{ env.uuid }}
+          RDGEN_TOKEN: ${{ env.token }}
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 15
           shell: bash
           command: |
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./signed-apk/${{ env.filename }}-${{ matrix.job.arch }}.apk" -F "uuid=${{ env.uuid }}" ${{ secrets.GENURL }}/save_custom_client
+            curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./signed-apk/${RDGEN_FILENAME}-${{ matrix.job.arch }}.apk" -F "uuid=${RDGEN_UUID}" ${{ secrets.GENURL }}/save_custom_client
 
       - name: send file to api server
         if: ${{ env.rdgen == 'false' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_TOKEN: ${{ env.token }}
+          RDGEN_APISERVER: ${{ env.apiServer }}
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 15
           shell: bash
           command: |
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./signed-apk/${{ env.filename }}-${{ matrix.job.arch }}.apk" ${{ env.apiServer }}/api/save_custom_client
+            curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./signed-apk/${RDGEN_FILENAME}-${{ matrix.job.arch }}.apk" "${RDGEN_APISERVER}/api/save_custom_client"
 
   deploy:
     needs: [build-rustdesk-android]
@@ -791,8 +828,10 @@ jobs:
 
       - name: Set rdgen value
         if: ${{ env.rdgen == 'false' }}
+        env:
+          RDGEN_APISERVER: ${{ env.apiServer }}
         run: |
-          echo "STATUS_URL=${{ env.apiServer }}/api/updategh" >> $GITHUB_ENV
+          echo "STATUS_URL=${RDGEN_APISERVER}/api/updategh" >> $GITHUB_ENV
 
       - uses: geekyeggo/delete-artifact@176a747ab7e287e3ff4787bf8a148716375ca118 # v6
         continue-on-error: true

@@ -74,6 +74,10 @@ jobs:
 
       - name: Build the project
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_PRIVACYLINK_URL: ${{ env.privacylink_url }}
+          RDGEN_PRIVACYLINK_FILE: ${{ env.privacylink_file }}
+          RDGEN_PRIVACYLINK_UUID: ${{ env.privacylink_uuid }}
         with:
           timeout_minutes: 5
           max_attempts: 3
@@ -84,7 +88,7 @@ jobs:
             git checkout ecd8d6a139eee76845ea66423fb739af450fda90
             if ($LASTEXITCODE -ne 0) { throw "Failed to checkout privacy DLL source" }
             if ($env:privacylink_url-ne "false") {
-              Invoke-WebRequest -Uri ${{ env.privacylink_url }}/get_png?filename=${{ env.privacylink_file }}"&"uuid=${{ env.privacylink_uuid }} -OutFile privacy.png
+              Invoke-WebRequest -Uri "${env:RDGEN_PRIVACYLINK_URL}/get_png?filename=${env:RDGEN_PRIVACYLINK_FILE}&uuid=${env:RDGEN_PRIVACYLINK_UUID}" -OutFile privacy.png
               python "$env:GITHUB_WORKSPACE/.github/patches/privacyScreen.py"
               if ($LASTEXITCODE -ne 0) { throw "Failed to convert privacy image" }
               rm ./WindowInjection/img.cpp

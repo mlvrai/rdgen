@@ -133,21 +133,28 @@ jobs:
         continue-on-error: true
         if: ${{ inputs.app_version != '' }}
         shell: bash
+        env:
+          RDGEN_APP_VERSION: ${{ inputs.app_version }}
         run: |
-          sed -i -e 's|^version = ".*"|version = "${{ inputs.app_version }}"|' ./Cargo.toml
-          sed -i '/name = "rustdesk"/ {n; s/version = ".*"/version = "${{ inputs.app_version }}"/}' ./Cargo.lock
+          # an input of the dispatch, so it did not pass the check of decrypt-secrets
+          [[ "${RDGEN_APP_VERSION}" =~ ^[0-9A-Za-z.+-]+$ ]] || { echo "::error::app_version has a character that is not allowed"; exit 1; }
+          sed -i -e 's|^version = ".*"|version = "'"${RDGEN_APP_VERSION}"'"|' ./Cargo.toml
+          sed -i '/name = "rustdesk"/ {n; s/version = ".*"/version = "'"${RDGEN_APP_VERSION}"'"/}' ./Cargo.lock
           grep '^version = ' ./Cargo.toml
 
       - name: Apply allow_custom_update patch
         continue-on-error: true
         if: ${{ env.update_public_key != '' }}
         shell: bash
+        env:
+          RDGEN_DOWNLOADLINK: ${{ env.downloadLink }}
+          RDGEN_UPDATE_PUBLIC_KEY: ${{ env.update_public_key }}
         run: |
           curl -sSL -o allow_custom_update.py https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/.github/patches/allow_custom_update.py
           python3 allow_custom_update.py \
             --rustdesk-root . \
-            --update-url "${{ env.downloadLink}}/api/version/latest" \
-            --ed25519-public-key "${{ env.update_public_key }}"
+            --update-url "${RDGEN_DOWNLOADLINK}/api/version/latest" \
+            --ed25519-public-key "${RDGEN_UPDATE_PUBLIC_KEY}"
 
       - name: Install imagemagick and potrace and nasm and and
         shell: bash
@@ -158,71 +165,78 @@ jobs:
       - name: Update macOS Info.plist and settings
         continue-on-error: false
         shell: bash
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
+          RDGEN_COMPNAME: ${{ env.compname }}
+          RDGEN_URLLINK: ${{ env.urlLink }}
         run: |
           # MACSTUFF Update Info.plist
-          sed -i '' -e 's|<key>CFBundleName</key>.*<string>.*</string>|<key>CFBundleName</key>\n\t<string>${{ env.appname }}</string>|' ./flutter/macos/Runner/Info.plist
-          sed -i '' -e 's|<key>CFBundleDisplayName</key>.*<string>.*</string>|<key>CFBundleDisplayName</key>\n\t<string>${{ env.appname }}</string>|' ./flutter/macos/Runner/Info.plist
-          sed -i '' -e 's|<key>CFBundleIdentifier</key>.*<string>.*</string>|<key>CFBundleIdentifier</key>\n\t<string>com.${{ env.appname }}.app</string>|' ./flutter/macos/Runner/Info.plist
+          sed -i '' -e 's|<key>CFBundleName</key>.*<string>.*</string>|<key>CFBundleName</key>\n\t<string>'"${RDGEN_APPNAME}"'</string>|' ./flutter/macos/Runner/Info.plist
+          sed -i '' -e 's|<key>CFBundleDisplayName</key>.*<string>.*</string>|<key>CFBundleDisplayName</key>\n\t<string>'"${RDGEN_APPNAME}"'</string>|' ./flutter/macos/Runner/Info.plist
+          sed -i '' -e 's|<key>CFBundleIdentifier</key>.*<string>.*</string>|<key>CFBundleIdentifier</key>\n\t<string>com.'"${RDGEN_APPNAME}"'.app</string>|' ./flutter/macos/Runner/Info.plist
           
           # MACSTUFF Update AppInfo.xcconfig
-          sed -i '' -e 's|PRODUCT_NAME = .*|PRODUCT_NAME = ${{ env.appname }}|' ./flutter/macos/Runner/Configs/AppInfo.xcconfig
-          sed -i '' -e 's|PRODUCT_BUNDLE_IDENTIFIER = .*|PRODUCT_BUNDLE_IDENTIFIER = com.${{ env.appname }}.app|' ./flutter/macos/Runner/Configs/AppInfo.xcconfig
-          sed -i '' -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./flutter/macos/Runner/Configs/AppInfo.xcconfig
-          sed -i '' -e 's|Purslane Ltd.|${{ env.compname }}|' ./flutter/macos/Runner/Configs/AppInfo.xcconfig
+          sed -i '' -e 's|PRODUCT_NAME = .*|PRODUCT_NAME = '"${RDGEN_APPNAME}"'|' ./flutter/macos/Runner/Configs/AppInfo.xcconfig
+          sed -i '' -e 's|PRODUCT_BUNDLE_IDENTIFIER = .*|PRODUCT_BUNDLE_IDENTIFIER = com.'"${RDGEN_APPNAME}"'.app|' ./flutter/macos/Runner/Configs/AppInfo.xcconfig
+          sed -i '' -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./flutter/macos/Runner/Configs/AppInfo.xcconfig
+          sed -i '' -e 's|Purslane Ltd.|'"${RDGEN_COMPNAME}"'|' ./flutter/macos/Runner/Configs/AppInfo.xcconfig
 
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./Cargo.toml
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./libs/portable/Cargo.toml
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./src/main.rs
-          sed -i -e 's|Purslane Ltd.|${{ env.compname }}|' ./Cargo.toml
-          sed -i -e 's|Purslane Ltd.|${{ env.compname }}|' ./libs/portable/Cargo.toml
-          sed -i -e 's|Purslane Ltd.|${{ env.compname }}|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e 's|Purslane Ltd|${{ env.compname }}|' ./src/main.rs
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./Cargo.toml
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./libs/portable/Cargo.toml
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./src/main.rs
+          sed -i -e 's|Purslane Ltd.|'"${RDGEN_COMPNAME}"'|' ./Cargo.toml
+          sed -i -e 's|Purslane Ltd.|'"${RDGEN_COMPNAME}"'|' ./libs/portable/Cargo.toml
+          sed -i -e 's|Purslane Ltd.|'"${RDGEN_COMPNAME}"'|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e 's|Purslane Ltd|'"${RDGEN_COMPNAME}"'|' ./src/main.rs
           
           # Update Xcode project settings
-          sed -i '' -e 's/PRODUCT_NAME = "RustDesk"/PRODUCT_NAME = "${{ env.appname }}"/' ./flutter/macos/Runner.xcodeproj/project.pbxproj
-          sed -i '' -e 's/PRODUCT_BUNDLE_IDENTIFIER = ".*"/PRODUCT_BUNDLE_IDENTIFIER = "com.${{ env.appname }}.app"/' ./flutter/macos/Runner.xcodeproj/project.pbxproj
+          sed -i '' -e 's/PRODUCT_NAME = "RustDesk"/PRODUCT_NAME = "'"${RDGEN_APPNAME}"'"/' ./flutter/macos/Runner.xcodeproj/project.pbxproj
+          sed -i '' -e 's/PRODUCT_BUNDLE_IDENTIFIER = ".*"/PRODUCT_BUNDLE_IDENTIFIER = "com.'"${RDGEN_APPNAME}"'.app"/' ./flutter/macos/Runner.xcodeproj/project.pbxproj
 
           # Update CMake settings
           if [ -f "./flutter/macos/CMakeLists.txt" ]; then
-            sed -i '' -e 's/set(BINARY_NAME ".*")/set(BINARY_NAME "${{ env.appname }}")/' ./flutter/macos/CMakeLists.txt
+            sed -i '' -e 's/set(BINARY_NAME ".*")/set(BINARY_NAME "'"${RDGEN_APPNAME}"'")/' ./flutter/macos/CMakeLists.txt
           fi
 
           # Update Podfile - keep the target as 'Runner'
           sed -i '' -e 's/target '"'"'Runner'"'"' do/target '"'"'Runner'"'"' do/' ./flutter/macos/Podfile
 
-          find ./src/lang -name "*.rs" -exec sed -i '' -e 's|RustDesk|${{ env.appname }}|' {} \;
-          sed -i '' -e 's|RustDesk|${{ env.appname }}|' ./src/lang/nl.rs
+          find ./src/lang -name "*.rs" -exec sed -i '' -e 's|RustDesk|'"${RDGEN_APPNAME}"'|' {} \;
+          sed -i '' -e 's|RustDesk|'"${RDGEN_APPNAME}"'|' ./src/lang/nl.rs
            
-          sed -i '' -e 's|https://rustdesk.com|${{ env.urlLink }}|' ./build.py
-          sed -i '' -e "s|launchUrl(Uri.parse('https://rustdesk.com'));|launchUrl(Uri.parse('${{ env.urlLink }}'));|" ./flutter/lib/common.dart
-          sed -i '' -e "s|launchUrlString('https://rustdesk.com');|launchUrlString('${{ env.urlLink }}');|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i '' -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${{ env.urlLink }}/privacy.html')|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i '' -e "s|const url = 'https://rustdesk.com/';|const url = '${{ env.urlLink }}';|" ./flutter/lib/mobile/pages/settings_page.dart
-          sed -i '' -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${{ env.urlLink }}/privacy.html')|" ./flutter/lib/mobile/pages/settings_page.dart
-          sed -i '' -e "s|https://rustdesk.com/privacy.html|${{ env.urlLink }}/privacy.html|" ./flutter/lib/desktop/pages/install_page.dart
+          sed -i '' -e 's|https://rustdesk.com|'"${RDGEN_URLLINK}"'|' ./build.py
+          sed -i '' -e "s|launchUrl(Uri.parse('https://rustdesk.com'));|launchUrl(Uri.parse('${RDGEN_URLLINK}'));|" ./flutter/lib/common.dart
+          sed -i '' -e "s|launchUrlString('https://rustdesk.com');|launchUrlString('${RDGEN_URLLINK}');|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i '' -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${RDGEN_URLLINK}/privacy.html')|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i '' -e "s|const url = 'https://rustdesk.com/';|const url = '${RDGEN_URLLINK}';|" ./flutter/lib/mobile/pages/settings_page.dart
+          sed -i '' -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${RDGEN_URLLINK}/privacy.html')|" ./flutter/lib/mobile/pages/settings_page.dart
+          sed -i '' -e "s|https://rustdesk.com/privacy.html|${RDGEN_URLLINK}/privacy.html|" ./flutter/lib/desktop/pages/install_page.dart
 
       - name: change download link to custom
         if: env.downloadLink != 'https://rustdesk.com/download'
         continue-on-error: true
         shell: bash
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
+          RDGEN_DOWNLOADLINK: ${{ env.downloadLink }}
         run: |
-          sed -i -e 's|https://rustdesk.com/download|${{ env.downloadLink }}|' ./flutter/lib/desktop/pages/desktop_home_page.dart
-          sed -i -e 's|https://rustdesk.com/download|${{ env.downloadLink }}|' ./flutter/lib/mobile/pages/connection_page.dart
-          sed -i -e 's|https://rustdesk.com/download|${{ env.downloadLink }}|' ./src/ui/index.tis
-          sed -i -e 's|&download_url|"${{ env.downloadLink }}"|' ./src/updater.rs
-          sed -i -e 's|$downloadUrl/$downloadFile|${{ env.downloadLink }}|' ./flutter/lib/desktop/widgets/update_progress.dart
+          sed -i -e 's|https://rustdesk.com/download|'"${RDGEN_DOWNLOADLINK}"'|' ./flutter/lib/desktop/pages/desktop_home_page.dart
+          sed -i -e 's|https://rustdesk.com/download|'"${RDGEN_DOWNLOADLINK}"'|' ./flutter/lib/mobile/pages/connection_page.dart
+          sed -i -e 's|https://rustdesk.com/download|'"${RDGEN_DOWNLOADLINK}"'|' ./src/ui/index.tis
+          sed -i -e 's|&download_url|"'"${RDGEN_DOWNLOADLINK}"'"|' ./src/updater.rs
+          sed -i -e 's|$downloadUrl/$downloadFile|'"${RDGEN_DOWNLOADLINK}"'|' ./flutter/lib/desktop/widgets/update_progress.dart
           
           # Update slogan - About in en.rs 
-          sed -i '' -e 's/("Slogan_tip", "Made with heart in this chaotic world!")/("Slogan_tip", "Powered by ${{ env.appname }}")/' ./src/lang/en.rs
-          sed -i '' -e 's/("About RustDesk", "")/("About RustDesk", "About ${{ env.appname }}")/' ./src/lang/en.rs
+          sed -i '' -e 's/("Slogan_tip", "Made with heart in this chaotic world!")/("Slogan_tip", "Powered by '"${RDGEN_APPNAME}"'")/' ./src/lang/en.rs
+          sed -i '' -e 's/("About RustDesk", "")/("About RustDesk", "About '"${RDGEN_APPNAME}"'")/' ./src/lang/en.rs
           
 
           # Update slogan - About in nl.rs
-          sed -i '' -e 's/("Slogan_tip", "Ontwikkeld met het hart voor deze chaotische wereld!")/("Slogan_tip", "Powered by ${{ env.appname }}")/' ./src/lang/nl.rs
-          sed -i '' -e 's/("Your Desktop", "Uw Bureaublad")/("Your Desktop", "Uw ${{ env.appname }}")/' ./src/lang/nl.rs
-          sed -i '' -e 's/("About RustDesk", "Over RustDesk")/("About RustDesk", "Over ${{ env.appname }}")/' ./src/lang/nl.rs
-          sed -i '' -e 's/("About", "Over")/("About", "Over ${{ env.appname }}")/' ./src/lang/nl.rs
+          sed -i '' -e 's/("Slogan_tip", "Ontwikkeld met het hart voor deze chaotische wereld!")/("Slogan_tip", "Powered by '"${RDGEN_APPNAME}"'")/' ./src/lang/nl.rs
+          sed -i '' -e 's/("Your Desktop", "Uw Bureaublad")/("Your Desktop", "Uw '"${RDGEN_APPNAME}"'")/' ./src/lang/nl.rs
+          sed -i '' -e 's/("About RustDesk", "Over RustDesk")/("About RustDesk", "Over '"${RDGEN_APPNAME}"'")/' ./src/lang/nl.rs
+          sed -i '' -e 's/("About", "Over")/("About", "Over '"${RDGEN_APPNAME}"'")/' ./src/lang/nl.rs
             
           # Update pubspec.yaml with proper YAML formatting
           cp ./flutter/pubspec.yaml ./flutter/pubspec.yaml.bak
@@ -358,6 +372,10 @@ jobs:
         if: ${{ env.iconlink_url != 'false' }}
         continue-on-error: false
         shell: bash
+        env:
+          RDGEN_ICONLINK_URL: ${{ env.iconlink_url }}
+          RDGEN_ICONLINK_FILE: ${{ env.iconlink_file }}
+          RDGEN_ICONLINK_UUID: ${{ env.iconlink_uuid }}
         run: |
           # Create all necessary directories first
           mkdir -p ./res
@@ -369,8 +387,8 @@ jobs:
           # Download icon using curl with additional SSL options
           curl -k -L --tlsv1.2 --proto =https --ssl-reqd \
             -H "User-Agent: Mozilla/5.0" \
-            "${{ env.iconlink_url }}/get_png?filename=${{ env.iconlink_file }}&uuid=${{ env.iconlink_uuid }}" \
-            -o ./res/icon.png || wget --no-check-certificate -O ./res/icon.png "${{ env.iconlink_url }}/get_png?filename=${{ env.iconlink_file }}&uuid=${{ env.iconlink_uuid }}"
+            "${RDGEN_ICONLINK_URL}/get_png?filename=${RDGEN_ICONLINK_FILE}&uuid=${RDGEN_ICONLINK_UUID}" \
+            -o ./res/icon.png || wget --no-check-certificate -O ./res/icon.png "${RDGEN_ICONLINK_URL}/get_png?filename=${RDGEN_ICONLINK_FILE}&uuid=${RDGEN_ICONLINK_UUID}"
             
           # Backup existing files (if they exist)
           [ -f "./res/32x32.png" ] && mv ./res/32x32.png ./res/32x32.png.bak
@@ -468,13 +486,15 @@ jobs:
         if: ${{ env.iconlink_url != 'false' }}
         continue-on-error: false
         shell: bash
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
         run: |
           cd ./flutter
           # Create required directories and files
           mkdir -p web
           mkdir -p assets
-          echo '{"name":"${{ env.appname }}","short_name":"${{ env.appname }}","start_url":"/","display":"standalone","background_color":"#ffffff","theme_color":"#ffffff","description":"A remote desktop software."}' > web/manifest.json
-          echo '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${{ env.appname }}</title></head><body></body></html>' > web/index.html
+          echo '{"name":"'"${RDGEN_APPNAME}"'","short_name":"'"${RDGEN_APPNAME}"'","start_url":"/","display":"standalone","background_color":"#ffffff","theme_color":"#ffffff","description":"A remote desktop software."}' > web/manifest.json
+          echo '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>'"${RDGEN_APPNAME}"'</title></head><body></body></html>' > web/index.html
           
           # Ensure the AppIcon.appiconset directory exists
           mkdir -p macos/Runner/Assets.xcassets/AppIcon.appiconset
@@ -571,6 +591,8 @@ jobs:
           mkdir -p ./build/macos/Build/Products/Release/RustDesk.app/Contents/MacOS
 
       - name: Build rustdesk
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
         run: |
           if [ "${{ matrix.job.target }}" = "aarch64-apple-darwin" ]; then
             MIN_MACOS_VERSION="12.3"
@@ -579,7 +601,7 @@ jobs:
             sed -i -e "s/osx_minimum_system_version = \"[0-9]*.[0-9]*\"/osx_minimum_system_version = \"${MIN_MACOS_VERSION}\"/" Cargo.toml
             sed -i -e "s/MACOSX_DEPLOYMENT_TARGET = [0-9]*.[0-9]*;/MACOSX_DEPLOYMENT_TARGET = ${MIN_MACOS_VERSION};/" flutter/macos/Runner.xcodeproj/project.pbxproj
           fi
-          sed -i -e "s/RustDesk.app/\"${{ env.appname }}.app\"/" build.py
+          sed -i -e "s/RustDesk.app/\"${RDGEN_APPNAME}.app\"/" build.py
           ./build.py --flutter --hwcodec --unix-file-copy-paste ${{ matrix.job.extra-build-args }}
 
       # - name: Copy service file
@@ -588,13 +610,15 @@ jobs:
 
       - name: Embed custom config into the .app bundle
         shell: bash
+        env:
+          RDGEN_CUSTOM: ${{ env.custom }}
         run: |
           APP=$(find ./flutter/build/macos/Build/Products/Release -maxdepth 1 -name "*.app" | head -n 1)
           echo "App bundle: $APP"
           # load_custom_client() on macOS looks in <Contents/MacOS>/../Resources,
           # i.e. Contents/Resources/custom_.txt — not next to the executable.
           mkdir -p "$APP/Contents/Resources"
-          echo -n '${{ env.custom }}' > "$APP/Contents/Resources/custom_.txt"
+          echo -n "${RDGEN_CUSTOM}" > "$APP/Contents/Resources/custom_.txt"
           ls -l "$APP/Contents/Resources/custom_.txt"
       
       - name: Install rcodesign tool
@@ -647,19 +671,25 @@ jobs:
         if: ${{ env.logolink_url != 'false' }}
         continue-on-error: false
         shell: bash
+        env:
+          RDGEN_LOGOLINK_URL: ${{ env.logolink_url }}
+          RDGEN_LOGOLINK_FILE: ${{ env.logolink_file }}
+          RDGEN_LOGOLINK_UUID: ${{ env.logolink_uuid }}
         run: |
           ASSETS_DIR="build/macos/Build/Products/Release/RustDesk.app/Contents/Frameworks/App.framework/Versions/Current/Resources/flutter_assets/assets"
           mkdir -p "$ASSETS_DIR"
           curl -k -L --tlsv1.2 --proto =https --ssl-reqd \
             -H "User-Agent: Mozilla/5.0" \
-            "${{ env.logolink_url }}/get_png?filename=${{ env.logolink_file }}&uuid=${{ env.logolink_uuid }}" \
+            "${RDGEN_LOGOLINK_URL}/get_png?filename=${RDGEN_LOGOLINK_FILE}&uuid=${RDGEN_LOGOLINK_UUID}" \
             -o "$ASSETS_DIR/logo.png" || \
           wget --no-check-certificate \
             -O "$ASSETS_DIR/logo.png" \
-            "${{ env.logolink_url }}/get_png?filename=${{ env.logolink_file }}&uuid=${{ env.logolink_uuid }}"
+            "${RDGEN_LOGOLINK_URL}/get_png?filename=${RDGEN_LOGOLINK_FILE}&uuid=${RDGEN_LOGOLINK_UUID}"
 
       - name: Sign macOS app bundle
         if: env.MACOS_P12_BASE64 != ''
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
         run: |
             cd flutter/build/macos/Build/Products/Release
             # Debug info
@@ -669,21 +699,21 @@ jobs:
             # Rename RustDesk.app to the custom app name first
             if [ -d "RustDesk.app" ]; then
               # First rename the app if it's still called RustDesk.app
-              mv "RustDesk.app" "${{ env.appname }}.app"
-              echo "Renamed RustDesk.app to ${{ env.appname }}.app"
+              mv "RustDesk.app" "${RDGEN_APPNAME}.app"
+              echo "Renamed RustDesk.app to ${RDGEN_APPNAME}.app"
             fi
             
             echo "App bundle contents after rename:"
-            ls -la "${{ env.appname }}.app" || echo "App not found"
-            ls -la "${{ env.appname }}.app/Contents" || echo "Contents not found"
+            ls -la "${RDGEN_APPNAME}.app" || echo "App not found"
+            ls -la "${RDGEN_APPNAME}.app/Contents" || echo "Contents not found"
             
             # Decode the certificate
             echo "${{ secrets.MACOS_P12_BASE64 }}" | base64 --decode > certificate.p12
             
             # Sign the app bundle and its contents
-            if [ -d "${{ env.appname }}.app/Contents/MacOS" ]; then
+            if [ -d "${RDGEN_APPNAME}.app/Contents/MacOS" ]; then
               echo "Signing main executable..."
-              MAIN_EXECUTABLE="${{ env.appname }}.app/Contents/MacOS/${{ env.appname }}"
+              MAIN_EXECUTABLE="${RDGEN_APPNAME}.app/Contents/MacOS/${RDGEN_APPNAME}"
               if [ -f "$MAIN_EXECUTABLE" ]; then
                 rcodesign sign --p12-file certificate.p12 --p12-password "${{ secrets.MACOS_P12_PASSWORD }}" \
                   --code-signature-flags runtime "$MAIN_EXECUTABLE"
@@ -691,23 +721,23 @@ jobs:
                 echo "Main executable not found at expected path: $MAIN_EXECUTABLE"
                 # Try to find the actual executable
                 echo "Available executables in MacOS directory:"
-                ls -la "${{ env.appname }}.app/Contents/MacOS/"
-                ACTUAL_EXECUTABLE=$(ls "${{ env.appname }}.app/Contents/MacOS/" | head -n 1)
+                ls -la "${RDGEN_APPNAME}.app/Contents/MacOS/"
+                ACTUAL_EXECUTABLE=$(ls "${RDGEN_APPNAME}.app/Contents/MacOS/" | head -n 1)
                 if [ -n "$ACTUAL_EXECUTABLE" ]; then
                   echo "Found executable: $ACTUAL_EXECUTABLE"
                   rcodesign sign --p12-file certificate.p12 --p12-password "${{ secrets.MACOS_P12_PASSWORD }}" \
-                    --code-signature-flags runtime "${{ env.appname }}.app/Contents/MacOS/$ACTUAL_EXECUTABLE"
+                    --code-signature-flags runtime "${RDGEN_APPNAME}.app/Contents/MacOS/$ACTUAL_EXECUTABLE"
                 fi
               fi
               
               echo "Signing frameworks..."
-              find "${{ env.appname }}.app/Contents/Frameworks" -type f -not -name ".*" -exec \
+              find "${RDGEN_APPNAME}.app/Contents/Frameworks" -type f -not -name ".*" -exec \
                 rcodesign sign --p12-file certificate.p12 --p12-password "${{ secrets.MACOS_P12_PASSWORD }}" \
                 --code-signature-flags runtime {} \;
               
               echo "Signing main bundle..."
               rcodesign sign --p12-file certificate.p12 --p12-password "${{ secrets.MACOS_P12_PASSWORD }}" \
-                --code-signature-flags runtime "${{ env.appname }}.app"
+                --code-signature-flags runtime "${RDGEN_APPNAME}.app"
             else
               echo "Error: Invalid app bundle structure"
               exit 1
@@ -719,16 +749,18 @@ jobs:
       - name: Ad-hoc Sign macOS app bundle (Fallback)
         if: env.MACOS_P12_BASE64 == '' || env.MACOS_P12_BASE64 == null
         shell: bash
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
         run: |
             cd flutter/build/macos/Build/Products/Release
             
             # Renombrar RustDesk.app al nombre de la marca blanca si aplica
             if [ -d "RustDesk.app" ]; then
-              mv "RustDesk.app" "${{ env.appname }}.app"
-              echo "RustDesk.app renombrado a ${{ env.appname }}.app"
+              mv "RustDesk.app" "${RDGEN_APPNAME}.app"
+              echo "RustDesk.app renombrado a ${RDGEN_APPNAME}.app"
             fi
             
-            TARGET_APP="${{ env.appname }}.app"
+            TARGET_APP="${RDGEN_APPNAME}.app"
             
             if [ -d "$TARGET_APP" ]; then
               echo "Limpiando atributos extendidos..."
@@ -743,6 +775,8 @@ jobs:
             fi
 
       - name: Create DMG
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
         run: |
           cd /Users/runner/work/${{ github.event.repository.name }}/${{ github.event.repository.name }}/flutter/build/macos/Build/Products/Release
           # Print directory contents for debugging
@@ -751,39 +785,42 @@ jobs:
           # Find the actual .app bundle
           if [ -d "RustDesk.app" ]; then
             # First rename the app if it's still called RustDesk.app
-            mv "RustDesk.app" "${{ env.appname }}.app"
+            mv "RustDesk.app" "${RDGEN_APPNAME}.app"
           fi
-          if [ ! -d "${{ env.appname }}.app" ]; then
+          if [ ! -d "${RDGEN_APPNAME}.app" ]; then
             echo "Could not find .app bundle!"
             exit 1
           fi
-          echo "Creating DMG for ${{ env.appname }}.app"
+          echo "Creating DMG for ${RDGEN_APPNAME}.app"
           create-dmg \
-            --volname "${{ env.appname }}" \
+            --volname "${RDGEN_APPNAME}" \
             --window-pos 200 120 \
             --window-size 800 400 \
             --icon-size 100 \
-            --icon "${{ env.appname }}.app" 200 190 \
-            --hide-extension "${{ env.appname }}.app" \
+            --icon "${RDGEN_APPNAME}.app" 200 190 \
+            --hide-extension "${RDGEN_APPNAME}.app" \
             --app-drop-link 600 185 \
-            "${{ env.appname }}-${{ matrix.job.arch }}.dmg" \
-            "${{ env.appname }}.app"
-          mv "${{ env.appname }}-${{ matrix.job.arch }}.dmg" $GITHUB_WORKSPACE/
+            "${RDGEN_APPNAME}-${{ matrix.job.arch }}.dmg" \
+            "${RDGEN_APPNAME}.app"
+          mv "${RDGEN_APPNAME}-${{ matrix.job.arch }}.dmg" $GITHUB_WORKSPACE/
   
       - name: Rename rustdesk
         if: env.UPLOAD_ARTIFACT == 'true'
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
+          RDGEN_FILENAME: ${{ env.filename }}
         run: |
           cd $GITHUB_WORKSPACE
           echo "Directory contents:"
           ls -la
             
           # Find the DMG file dynamically
-          DMG_FILE=$(find . -name "${{ env.appname }}-${{ matrix.job.arch }}.dmg")
+          DMG_FILE=$(find . -name "${RDGEN_APPNAME}-${{ matrix.job.arch }}.dmg")
             
           if [ -n "$DMG_FILE" ]; then
             echo "Found DMG file: $DMG_FILE"
-            mv "$DMG_FILE" "${{ env.filename }}-${{ matrix.job.arch }}.dmg"
-            echo "Renamed to ${{ env.filename }}-${{ matrix.job.arch }}.dmg"
+            mv "$DMG_FILE" "${RDGEN_FILENAME}-${{ matrix.job.arch }}.dmg"
+            echo "Renamed to ${RDGEN_FILENAME}-${{ matrix.job.arch }}.dmg"
           else
             echo "No DMG file found matching the pattern"
             exit 1
@@ -792,24 +829,32 @@ jobs:
       - name: send file to rdgen server
         if: ${{ env.rdgen == 'true' }}
         shell: bash
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_UUID: ${{ env.uuid }}
+          RDGEN_TOKEN: ${{ env.token }}
         run: |
-          curl -i -X POST \
+          curl -i --fail-with-body -X POST \
             -H "Content-Type: multipart/form-data" \
-            -H "Authorization: Bearer ${{ env.token }}" \
-            -F "file=@$GITHUB_WORKSPACE/${{ env.filename }}-${{ matrix.job.arch }}.dmg" \
-            -F "uuid=${{ env.uuid }}" \
+            -H "Authorization: Bearer ${RDGEN_TOKEN}" \
+            -F "file=@$GITHUB_WORKSPACE/${RDGEN_FILENAME}-${{ matrix.job.arch }}.dmg" \
+            -F "uuid=${RDGEN_UUID}" \
             "${{ secrets.GENURL }}/save_custom_client"
         
 
       - name: send file to api server
         if: ${{ env.rdgen == 'false' }}
         shell: bash
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_TOKEN: ${{ env.token }}
+          RDGEN_APISERVER: ${{ env.apiServer }}
         run: |
-          curl -i -X POST \
+          curl -i --fail-with-body -X POST \
             -H "Content-Type: multipart/form-data" \
-            -H "Authorization: Bearer ${{ env.token }}" \
-            -F "file=@$GITHUB_WORKSPACE/${{ env.filename }}-${{ matrix.job.arch }}.dmg" \
-            "${{ env.apiServer }}/api/save_custom_client"
+            -H "Authorization: Bearer ${RDGEN_TOKEN}" \
+            -F "file=@$GITHUB_WORKSPACE/${RDGEN_FILENAME}-${{ matrix.job.arch }}.dmg" \
+            "${RDGEN_APISERVER}/api/save_custom_client"
 
   cleanup:
     needs: [build-for-macos]

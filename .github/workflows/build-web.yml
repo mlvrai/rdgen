@@ -35,6 +35,8 @@ jobs:
       # https://rustdesk.com/docs/en/dev/build/web/
       - name: Build web
         shell: bash
+        env:
+          RDGEN_VERSION: ${{ env.VERSION }}
         run: |
           pushd flutter/web/v2
           npm install yarn -g
@@ -58,7 +60,7 @@ jobs:
           #cp ../web/README.md web
           # TODO: Remove the following line when the web is almost complete.
           #echo -e "\n\nThis build is for preview and not full functionality." >> web/README.md
-          dir_name="rustdesk-${{ env.VERSION }}-${{ env.RELEASE_NAME }}"
+          dir_name="rustdesk-${RDGEN_VERSION}-${{ env.RELEASE_NAME }}"
           mv web "${dir_name}" && tar czf "${dir_name}".tar.gz "${dir_name}"
           sha256sum "${dir_name}".tar.gz
           popd

@@ -430,13 +430,7 @@
                 </div>
             </div>
         </div>
-        {% if form.iconfile.errors %}
-            <ul class="errorlist">
-                {% for error in form.iconfile.errors %}
-                    <li>{{ error }}</li>
-                {% endfor %}
-            </ul>
-        {% endif %}
+        {{ form.errors }}
         <div class="platform">
             <h2><i class="fas fa-desktop"></i> Select Platform</h2>
                 <div class="platform-icons">

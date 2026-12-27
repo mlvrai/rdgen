@@ -1,9 +1,9 @@
 import json
 import os
-import re
 from django.http import JsonResponse
 from django.conf import settings as _settings
 from .forms import HEX_COLOR_RE
+from .validation import FIELDS, clean_value
 from .views import generate_custom_client, get_full_url, _get_run_status, _UUID_RE
 
 
@@ -27,7 +27,7 @@ BOOL_FIELDS = [
     'enableRemoteModi', 'removeWallpaper', 'enablePrinter', 'enableCamera', 'enableTerminal',
 ]
 
-# Optional string fields (no validation needed, just accept as-is)
+# Optional string fields; those in validation.FIELDS are checked there
 OPTIONAL_STR_FIELDS = [
     'sh_secret_field', 'serverIP', 'serverPort', 'key', 'apiServer', 'urlLink', 'downloadLink',
     'appname', 'compname', 'androidappid', 'permanentPassword',
@@ -95,15 +95,14 @@ def validate_generate_params(data):
     for field in OPTIONAL_STR_FIELDS:
         cleaned[field] = data.get(field, '')
 
-    # Free-text names flow into single/double-quoted bash sed scripts
-    # (same rule as GenerateForm.clean_appname/clean_compname).
-    for field in ('appname', 'compname'):
-        value = cleaned.get(field, '')
-        if isinstance(value, str) and re.search(r'[&\\|\'"$`\r\n]', value):
-            errors[field] = (
-                'Contains characters unsupported in build scripts '
-                '(& \\ | \' " $ `, newlines).'
-            )
+    # Same rules as GenerateForm.clean
+    for field in FIELDS:
+        if field in errors:
+            continue
+        try:
+            cleaned[field] = clean_value(field, cleaned.get(field))
+        except ValueError as e:
+            errors[field] = str(e)
 
     # Theme colors flow into Dart 0xAARRGGBB literals in the workflow patch.
     # Accept #RRGGBB/RRGGBB and store the canonical form; blank = stock.

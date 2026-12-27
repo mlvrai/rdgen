@@ -1,7 +1,12 @@
 import base64
 import json
 import os
+import re
+import subprocess
+import sys
 import tempfile
+import textwrap
+from pathlib import Path
 from unittest import mock
 
 import pyzipper
@@ -11,7 +16,8 @@ from django.urls import Resolver404, resolve
 
 from .api_views import validate_generate_params
 from .forms import GenerateForm
-from .views import get_full_url, _norm_hex_color
+from .validation import FIELDS, clean_value
+from .views import generate_custom_client, get_full_url, _norm_hex_color
 
 
 class ThemeColorValidationTests(SimpleTestCase):
@@ -136,6 +142,17 @@ class GeneratorViewTests(TestCase):
         custom = json.loads(base64.b64decode(secrets['custom']))
         self.assertEqual(custom['override-settings']['hide-powered-by-me'], 'Y')
 
+    def test_file_name_has_no_special_characters(self):
+        github = mock.Mock(status_code=200)
+        github.json.return_value = {'workflow_run_id': 1, 'html_url': ''}
+        with mock.patch('rdgenerator.views.requests.post', return_value=github):
+            for value in ('$(id)', "a'b`c`", 'a;b|c&d', '../../x'):
+                with self.subTest(value=value):
+                    cleaned, errors = validate_generate_params({'exename': value})
+                    self.assertEqual(errors, {})
+                    result = generate_custom_client(cleaned, 'https://rdgen.example.com')
+                    self.assertRegex(result['filename'], r'\A[\w-]+\Z')
+
 
 class RunnerEndpointHardeningTests(TestCase):
     """save_custom_client and updategh are reachable without auth; they must
@@ -247,3 +264,178 @@ class LocalOnlyTests(TestCase):
             with self.subTest(path=path):
                 self.assertTrue(self._found(path, HTTP_HOST='rdgen.example.com',
                                             HTTP_X_FORWARDED_FOR='192.0.2.1'))
+
+
+class BuildValueTests(SimpleTestCase):
+    """The form and the API share one set of rules for what a build may be given."""
+
+    base = ThemeColorValidationTests.base
+    # the values are written into shell, sed, Rust, Dart, C++, TOML and RPM sources
+    HOSTILE = ['$(id)', '`id`', "'; id; '", '" ; id ; "', 'a|id|e', 'a\\', 'a&b', 'a\nBASH_ENV=x', 'a\rb',
+               'a\u2028b', 'a\x00b', 'a\x85b', 'a\nb', 'a;id', 'a<b', 'a>b', '%(id)', '%{lua:x}', '{a,b}', '${{ x }}',
+               '-x', "https://x/$(id)", "https://x/'); id; ('", 'https://x/|e', 'https://x/&x',
+               'https://x/\nX=1', 'https://x/%(id)', 'https://x/%{lua:x}', 'https://x/%lua', 'https://x/;id', '../../runs/1/cancel?']
+    # no characters of their own: permanentPassword and sh_secret_field are never written into a source,
+    # exename is reduced to letters, digits, _ and - before it is used
+    FREE = {'exename', 'permanentPassword', 'sh_secret_field'}
+    GOOD = {
+        'exename': ['MS', 'My Client 2'],
+        'appname': ['MS', 'My-Company', 'Zdalna pomoc (test)', 'Firma Żółć'],
+        'compname': ['Purslane Ltd', 'ACME Sp. z o.o.', 'Lego A/S', 'R+D #1, Inc.'],
+        'androidappid': ['com.carriez.flutter_hbb', 'pl.example.client2'],
+        'serverIP': ['rustdesk.example.com', '192.0.2.1', 'example.com:21116', '[2001:db8::1]'],
+        'serverPort': ['21116', '1', '65532'],
+        'key': ['OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw='],
+        'apiServer': ['https://rdgen.example.com', 'http://192.0.2.1:21114', 'example.com:21114', 'https://example.com/api/'],
+        'urlLink': ['https://rustdesk.com', 'https://example.com/a-b_c/~d?x=1#top', 'http://example.com:8080'],
+        'downloadLink': ['https://rustdesk.com/download', 'https://example.com/MS%20setup.exe'],
+        'update_public_key': ['11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=', 'd75a980182b10ab7'],
+        'app_version': ['1.5.3', '1.5.3+078', '1.5.4-1'],
+        'permanentPassword': ['p$a"s\'s|&\\`w<ö>'],
+        'sh_secret_field': ['s&cret'],
+    }
+
+    def _api(self, **values):
+        return validate_generate_params({**self.base, **values})
+
+    def _form(self, **values):
+        return GenerateForm({**self.base, **values})
+
+    def test_every_field_has_a_good_example(self):
+        self.assertEqual(set(self.GOOD), set(FIELDS))
+
+    def test_good_values_pass_unchanged(self):
+        for field, values in self.GOOD.items():
+            for value in values:
+                with self.subTest(field=field, value=value):
+                    cleaned, errors = self._api(**{field: value})
+                    self.assertEqual(errors, {})
+                    self.assertEqual(cleaned[field], value)
+                    if field in GenerateForm.base_fields:
+                        form = self._form(**{field: value})
+                        self.assertTrue(form.is_valid(), form.errors)
+                        self.assertEqual(form.cleaned_data[field], value)
+
+    def test_hostile_values_are_refused(self):
+        for field in FIELDS:
+            for value in self.HOSTILE:
+                if field in self.FREE and value.isprintable():
+                    continue
+                with self.subTest(field=field, value=value):
+                    self.assertIn(field, self._api(**{field: value})[1])
+                    if field in GenerateForm.base_fields:
+                        self.assertIn(field, self._form(**{field: value}).errors)
+
+    def test_blank_means_the_default(self):
+        for field in set(FIELDS) - {'exename'}:
+            for value in ('', None):
+                with self.subTest(field=field, value=value):
+                    cleaned, errors = self._api(**{field: value})
+                    self.assertEqual(errors, {})
+                    self.assertEqual(cleaned[field], '')
+
+    def test_newline_at_the_end_is_refused_by_the_api(self):
+        for field, values in self.GOOD.items():
+            with self.subTest(field=field):
+                self.assertIn(field, self._api(**{field: values[0] + '\n'})[1])
+
+    def test_too_long_values_are_refused(self):
+        for field in FIELDS:
+            with self.subTest(field=field):
+                self.assertIn(field, self._api(**{field: self.GOOD[field][0] + 'a' * 600})[1])
+
+    def test_only_strings_and_whole_numbers(self):
+        for value in (['a'], {'a': 1}, True, 1.5):
+            for field in FIELDS:
+                with self.subTest(field=field, value=value):
+                    self.assertIn(field, self._api(**{field: value})[1])
+        self.assertEqual(self._api(serverPort=21116)[0]['serverPort'], '21116')
+
+    def test_addresses_have_no_spaces(self):
+        for field in ('serverIP', 'apiServer', 'urlLink', 'downloadLink'):
+            with self.subTest(field=field):
+                self.assertIn(field, self._api(**{field: 'https://example.com/a b'})[1])
+
+    def test_port(self):
+        self.assertEqual(clean_value('serverPort', ' 21116 '), '21116')
+        for value in ('0', '65533', '99999', '21116/tcp', ':21116', '21116-21119', '-1', '٢١'):
+            with self.subTest(value=value):
+                self.assertIn('serverPort', self._api(serverPort=value)[1])
+
+
+class WorkflowTests(SimpleTestCase):
+    """GitHub pastes ${{ }} into a script before the shell reads it, so a value in it is code."""
+
+    GITHUB = Path(__file__).resolve().parent.parent / '.github'
+    # set by the owner of the repository or written in the workflow itself
+    TRUSTED = re.compile(
+        r'secrets\.(GENURL|SIGN_BASE_URL|SIGN_API_KEY|MACOS_P12_BASE64|MACOS_P12_PASSWORD)'
+        r'|matrix\.job\.[\w-]+|github\.(repository|sha|workspace|token|event\.repository\.name)'
+        r'|env\.(\w+_VERSION|RELEASE_NAME|project_path)'
+        r'|inputs\.(configuration|platform|target_version)')
+
+    def _files(self):
+        return sorted(self.GITHUB.rglob('*.yml'))
+
+    def _scripts(self, path):
+        """(line number, text) of every script: run and the inputs of actions that are scripts."""
+        lines = path.read_text(encoding='utf-8').split('\n')
+        for i, line in enumerate(lines):
+            m = re.match(r'( *(?:- )?)(?:run|command|script|scripts|setup|install): *(\S.*)$', line)
+            if not m:
+                continue
+            body = [m.group(2)]
+            for following in lines[i + 1:]:
+                if following.strip() and len(following) - len(following.lstrip()) <= len(m.group(1)):
+                    break
+                body.append(following)
+            yield i + 1, '\n'.join(body)
+
+    def test_scripts_take_values_from_the_environment_only(self):
+        found = 0
+        for path in self._files():
+            for number, text in self._scripts(path):
+                found += 1
+                for expression in re.findall(r'\$\{\{\s*(.*?)\s*\}\}', text):
+                    with self.subTest(file=path.name, script=number, expression=expression):
+                        self.assertRegex(expression, rf'\A(?:{self.TRUSTED.pattern})\Z')
+        self.assertGreater(found, 200)
+
+    def test_a_value_has_the_name_that_its_variable_says(self):
+        for path in self._files():
+            for name, expression in re.findall(r'^ +RDGEN_(\w+): \$\{\{ (.*?) \}\}$',
+                                               path.read_text(encoding='utf-8'), re.M):
+                with self.subTest(file=path.name, name=name):
+                    self.assertEqual(name, expression.split('.')[1].upper())
+
+    def _decrypt(self, secrets):
+        text = (self.GITHUB / 'actions/decrypt-secrets/action.yml').read_text(encoding='utf-8')
+        script = textwrap.dedent(text.split('run: |\n')[-1])
+        with tempfile.TemporaryDirectory() as tmp:
+            with pyzipper.AESZipFile(f'{tmp}/s.zip', 'w', encryption=pyzipper.WZ_AES) as zf:
+                zf.setpassword(b"pa'ss")
+                zf.writestr('secrets.json', json.dumps(secrets))
+            env = {**os.environ, 'ZIP_PATH': f'{tmp}/s.zip', 'ZIP_PASSWORD': "pa'ss", 'GITHUB_ENV': f'{tmp}/env'}
+            run = subprocess.run([sys.executable, '-c', script], env=env, capture_output=True, text=True)
+            written = Path(tmp, 'env').read_text(encoding='utf-8') if Path(tmp, 'env').exists() else ''
+        return run, written
+
+    def test_decrypt_writes_what_the_server_accepts(self):
+        secrets = {field: value for field, values in BuildValueTests.GOOD.items()
+                   if field not in BuildValueTests.FREE for value in values}
+        secrets.update(custom='QUJD+/==', themeColor='#1A2B3C', iconlink_url='false', logolink_file='')
+        run, written = self._decrypt(secrets)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(written, ''.join(f'{k}={v}\n' for k, v in secrets.items() if v))
+
+    def test_decrypt_refuses_an_unsafe_value_and_writes_nothing(self):
+        for value in ('a\nBASH_ENV=/x', 'a\rb', 'a\u2028b', '$(id)', '`id`', "a'b", 'a"b', 'a|e', 'a&b',
+                      'a;id', 'a\\b', '%{lua:x}', '<(id)', ['a'], 1):
+            with self.subTest(value=value):
+                run, written = self._decrypt({'first': 'ok', 'urlLink': value})
+                self.assertEqual(run.returncode, 1)
+                self.assertEqual(written, '')
+                self.assertIn("'urlLink'", run.stderr)
+                if isinstance(value, str):
+                    self.assertNotIn(value, run.stderr)
+        self.assertEqual(self._decrypt({'A\nB': 'x'})[0].returncode, 1)

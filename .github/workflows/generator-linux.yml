@@ -110,8 +110,10 @@ jobs:
 
       - name: Set rdgen value
         if: ${{ env.rdgen == 'false' }}
+        env:
+          RDGEN_APISERVER: ${{ env.apiServer }}
         run: |
-          echo "STATUS_URL=${{ env.apiServer }}/api/updategh" >> $GITHUB_ENV
+          echo "STATUS_URL=${RDGEN_APISERVER}/api/updategh" >> $GITHUB_ENV
 
       - name: Maximize build space
         run: |
@@ -148,21 +150,28 @@ jobs:
         continue-on-error: true
         if: ${{ inputs.app_version != '' }}
         shell: bash
+        env:
+          RDGEN_APP_VERSION: ${{ inputs.app_version }}
         run: |
-          sed -i -e 's|^version = ".*"|version = "${{ inputs.app_version }}"|' ./Cargo.toml
-          sed -i '/name = "rustdesk"/ {n; s/version = ".*"/version = "${{ inputs.app_version }}"/}' ./Cargo.lock
+          # an input of the dispatch, so it did not pass the check of decrypt-secrets
+          [[ "${RDGEN_APP_VERSION}" =~ ^[0-9A-Za-z.+-]+$ ]] || { echo "::error::app_version has a character that is not allowed"; exit 1; }
+          sed -i -e 's|^version = ".*"|version = "'"${RDGEN_APP_VERSION}"'"|' ./Cargo.toml
+          sed -i '/name = "rustdesk"/ {n; s/version = ".*"/version = "'"${RDGEN_APP_VERSION}"'"/}' ./Cargo.lock
           grep '^version = ' ./Cargo.toml
 
       - name: Apply allow_custom_update patch
         continue-on-error: true
         if: ${{ env.update_public_key != '' }}
         shell: bash
+        env:
+          RDGEN_DOWNLOADLINK: ${{ env.downloadLink }}
+          RDGEN_UPDATE_PUBLIC_KEY: ${{ env.update_public_key }}
         run: |
           curl -sSL -o allow_custom_update.py https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/.github/patches/allow_custom_update.py
           python3 allow_custom_update.py \
             --rustdesk-root . \
-            --update-url "${{ env.downloadLink}}/api/version/latest" \
-            --ed25519-public-key "${{ env.update_public_key }}"
+            --update-url "${RDGEN_DOWNLOADLINK}/api/version/latest" \
+            --ed25519-public-key "${RDGEN_UPDATE_PUBLIC_KEY}"
 
       - name: Set Swap Space
         if: ${{ matrix.job.arch == 'x86_64' }}
@@ -257,6 +266,10 @@ jobs:
       - name: icon stuff
         if: ${{ env.iconlink_url != 'false' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_ICONLINK_URL: ${{ env.iconlink_url }}
+          RDGEN_ICONLINK_FILE: ${{ env.iconlink_file }}
+          RDGEN_ICONLINK_UUID: ${{ env.iconlink_uuid }}
         with:
           timeout_minutes: 5
           max_attempts: 3
@@ -266,7 +279,7 @@ jobs:
             mv ./res/icon.ico ./res/icon.ico.bak
             mv ./res/icon.png ./res/icon.png.bak
             mv ./res/tray-icon.ico ./res/tray-icon.ico.bak
-            wget -O ./res/icon.png ${{ env.iconlink_url }}/get_png?filename=${{ env.iconlink_file }}"&"uuid=${{ env.iconlink_uuid }}
+            wget -O ./res/icon.png "${RDGEN_ICONLINK_URL}/get_png?filename=${RDGEN_ICONLINK_FILE}&uuid=${RDGEN_ICONLINK_UUID}"
             mv ./res/32x32.png ./res/32x32.png.bak
             mv ./res/64x64.png ./res/64x64.png.bak
             mv ./res/128x128.png ./res/128x128.png.bak
@@ -283,33 +296,37 @@ jobs:
         if: env.appname != 'rustdesk'
         continue-on-error: true
         shell: bash
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
         run: |
-          sed -i -e 's|description = "RustDesk Remote Desktop"|description = "${{ env.appname }}"|' ./Cargo.toml
-          sed -i -e 's|ProductName = "RustDesk"|ProductName = "${{ env.appname }}"|' ./Cargo.toml
-          sed -i -e 's|FileDescription = "RustDesk Remote Desktop"|FileDescription = "${{ env.appname }}"|' ./Cargo.toml
-          sed -i -e 's|OriginalFilename = "rustdesk.exe"|OriginalFilename = "${{ env.appname }}.exe"|' ./Cargo.toml
-          sed -i -e 's|description = "RustDesk Remote Desktop"|description = "${{ env.appname }}"|' ./libs/portable/Cargo.toml
-          sed -i -e 's|ProductName = "RustDesk"|ProductName = "${{ env.appname }}"|' ./libs/portable/Cargo.toml
-          sed -i -e 's|FileDescription = "RustDesk Remote Desktop"|FileDescription = "${{ env.appname }}"|' ./libs/portable/Cargo.toml
-          sed -i -e 's|OriginalFilename = "rustdesk.exe"|OriginalFilename = "${{ env.appname }}.exe"|' ./libs/portable/Cargo.toml
-          sed -i -e 's|const APP_PREFIX: \&str = "rustdesk";|const APP_PREFIX: \&str = "${{ env.appname }}";|' ./libs/portable/src/main.rs
-          find ./src/lang -name "*.rs" -exec sed -i -e 's|RustDesk|${{ env.appname }}|' {} \;
+          sed -i -e 's|description = "RustDesk Remote Desktop"|description = "'"${RDGEN_APPNAME}"'"|' ./Cargo.toml
+          sed -i -e 's|ProductName = "RustDesk"|ProductName = "'"${RDGEN_APPNAME}"'"|' ./Cargo.toml
+          sed -i -e 's|FileDescription = "RustDesk Remote Desktop"|FileDescription = "'"${RDGEN_APPNAME}"'"|' ./Cargo.toml
+          sed -i -e 's|OriginalFilename = "rustdesk.exe"|OriginalFilename = "'"${RDGEN_APPNAME}"'.exe"|' ./Cargo.toml
+          sed -i -e 's|description = "RustDesk Remote Desktop"|description = "'"${RDGEN_APPNAME}"'"|' ./libs/portable/Cargo.toml
+          sed -i -e 's|ProductName = "RustDesk"|ProductName = "'"${RDGEN_APPNAME}"'"|' ./libs/portable/Cargo.toml
+          sed -i -e 's|FileDescription = "RustDesk Remote Desktop"|FileDescription = "'"${RDGEN_APPNAME}"'"|' ./libs/portable/Cargo.toml
+          sed -i -e 's|OriginalFilename = "rustdesk.exe"|OriginalFilename = "'"${RDGEN_APPNAME}"'.exe"|' ./libs/portable/Cargo.toml
+          sed -i -e 's|const APP_PREFIX: \&str = "rustdesk";|const APP_PREFIX: \&str = "'"${RDGEN_APPNAME}"'";|' ./libs/portable/src/main.rs
+          find ./src/lang -name "*.rs" -exec sed -i -e 's|RustDesk|'"${RDGEN_APPNAME}"'|' {} \;
 
       - name: change company name
         if: env.compname != 'Purslane Ltd'
         continue-on-error: true
         shell: bash
+        env:
+          RDGEN_COMPNAME: ${{ env.compname }}
         run: |
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./Cargo.toml
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./libs/portable/Cargo.toml
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./src/ui/index.tis
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./src/main.rs
-          sed -i -e 's|Purslane Ltd.|${{ env.compname }}|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e 's|Purslane Ltd.|${{ env.compname }}|' ./Cargo.toml
-          sed -i -e 's|Purslane Ltd.|${{ env.compname }}|' ./libs/portable/Cargo.toml
-          sed -i -e 's|Purslane Ltd.|${{ env.compname }}|' ./src/ui/index.tis
-          sed -i -e 's|Purslane Ltd|${{ env.compname }}|' ./src/main.rs
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./Cargo.toml
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./libs/portable/Cargo.toml
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./src/ui/index.tis
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./src/main.rs
+          sed -i -e 's|Purslane Ltd.|'"${RDGEN_COMPNAME}"'|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e 's|Purslane Ltd.|'"${RDGEN_COMPNAME}"'|' ./Cargo.toml
+          sed -i -e 's|Purslane Ltd.|'"${RDGEN_COMPNAME}"'|' ./libs/portable/Cargo.toml
+          sed -i -e 's|Purslane Ltd.|'"${RDGEN_COMPNAME}"'|' ./src/ui/index.tis
+          sed -i -e 's|Purslane Ltd|'"${RDGEN_COMPNAME}"'|' ./src/main.rs
           
       - name: set server, serverPort, key, and apiserver
         continue-on-error: true
@@ -362,6 +379,8 @@ jobs:
 
       - name: allow custom.txt
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_CUSTOM: ${{ env.custom }}
         with:
           timeout_minutes: 5
           max_attempts: 3
@@ -374,7 +393,7 @@ jobs:
             python forcePresetPassword.py
             wget https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/.github/patches/removeSetupServerTip.diff
             git apply removeSetupServerTip.diff
-            echo -n '${{ env.custom }}' > ./custom_.txt
+            echo -n "${RDGEN_CUSTOM}" > ./custom_.txt
 
       - name: apply theme colors
         shell: bash
@@ -386,23 +405,27 @@ jobs:
         if: env.urlLink != 'https://rustdesk.com'
         continue-on-error: true
         shell: bash
+        env:
+          RDGEN_URLLINK: ${{ env.urlLink }}
         run: |  
-          sed -i -e 's|Homepage: https://rustdesk.com|Homepage: ${{ env.urlLink }}|' ./build.py
-          sed -i -e "s|launchUrl(Uri.parse('https://rustdesk.com'));|launchUrl(Uri.parse('${{ env.urlLink }}'));|" ./flutter/lib/common.dart
-          sed -i -e "s|launchUrlString('https://rustdesk.com');|launchUrlString('${{ env.urlLink }}');|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${{ env.urlLink }}/privacy.html')|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e "s|const url = 'https://rustdesk.com/';|const url = '${{ env.urlLink }}';|" ./flutter/lib/mobile/pages/settings_page.dart
-          sed -i -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${{ env.urlLink }}/privacy.html')|" ./flutter/lib/mobile/pages/settings_page.dart
-          sed -i -e "s|https://rustdesk.com/privacy.html|${{ env.urlLink }}/privacy.html|" ./flutter/lib/desktop/pages/install_page.dart
+          sed -i -e 's|Homepage: https://rustdesk.com|Homepage: '"${RDGEN_URLLINK}"'|' ./build.py
+          sed -i -e "s|launchUrl(Uri.parse('https://rustdesk.com'));|launchUrl(Uri.parse('${RDGEN_URLLINK}'));|" ./flutter/lib/common.dart
+          sed -i -e "s|launchUrlString('https://rustdesk.com');|launchUrlString('${RDGEN_URLLINK}');|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${RDGEN_URLLINK}/privacy.html')|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e "s|const url = 'https://rustdesk.com/';|const url = '${RDGEN_URLLINK}';|" ./flutter/lib/mobile/pages/settings_page.dart
+          sed -i -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${RDGEN_URLLINK}/privacy.html')|" ./flutter/lib/mobile/pages/settings_page.dart
+          sed -i -e "s|https://rustdesk.com/privacy.html|${RDGEN_URLLINK}/privacy.html|" ./flutter/lib/desktop/pages/install_page.dart
 
       - name: change download link to custom
         if: env.downloadLink != 'https://rustdesk.com/download'
         continue-on-error: true
         shell: bash
+        env:
+          RDGEN_DOWNLOADLINK: ${{ env.downloadLink }}
         run: |
-          sed -i -e 's|https://rustdesk.com/download|${{ env.downloadLink }}|' ./flutter/lib/desktop/pages/desktop_home_page.dart
-          sed -i -e 's|https://rustdesk.com/download|${{ env.downloadLink }}|' ./flutter/lib/mobile/pages/connection_page.dart
-          sed -i -e 's|https://rustdesk.com/download|${{ env.downloadLink }}|' ./src/ui/index.tis
+          sed -i -e 's|https://rustdesk.com/download|'"${RDGEN_DOWNLOADLINK}"'|' ./flutter/lib/desktop/pages/desktop_home_page.dart
+          sed -i -e 's|https://rustdesk.com/download|'"${RDGEN_DOWNLOADLINK}"'|' ./flutter/lib/mobile/pages/connection_page.dart
+          sed -i -e 's|https://rustdesk.com/download|'"${RDGEN_DOWNLOADLINK}"'|' ./src/ui/index.tis
 
       - name: fix connection delay
         continue-on-error: true
@@ -461,6 +484,15 @@ jobs:
         name: Build rustdesk
         id: vcpkg
         if: matrix.job.arch == 'x86_64' || env.UPLOAD_ARTIFACT == 'true'
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
+          RDGEN_COMPNAME: ${{ env.compname }}
+          RDGEN_DOWNLOADLINK: ${{ env.downloadLink }}
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_ICONLINK_URL: ${{ env.iconlink_url }}
+          RDGEN_LOGOLINK_URL: ${{ env.logolink_url }}
+          RDGEN_LOGOLINK_FILE: ${{ env.logolink_file }}
+          RDGEN_LOGOLINK_UUID: ${{ env.logolink_uuid }}
         with:
           arch: ${{ matrix.job.arch }}
           distro: ${{ matrix.job.distro }}
@@ -471,6 +503,14 @@ jobs:
           dockerRunArgs: |
             --volume "${PWD}:/workspace"
             --volume "/opt/artifacts:/opt/artifacts"
+            --env RDGEN_APPNAME
+            --env RDGEN_COMPNAME
+            --env RDGEN_DOWNLOADLINK
+            --env RDGEN_FILENAME
+            --env RDGEN_ICONLINK_URL
+            --env RDGEN_LOGOLINK_URL
+            --env RDGEN_LOGOLINK_FILE
+            --env RDGEN_LOGOLINK_UUID
           shell: /bin/bash
           install: |
             apt-get update -y
@@ -542,7 +582,7 @@ jobs:
             echo $JOBS
 
             # Make the right unit stop when the services is stopped by tray
-            sed -ie "s|\(systemctl\s\+\S\+\s\){app_name}|\1${{ env.appname }}|g" src/platform/linux.rs
+            sed -ie "s|\(systemctl\s\+\S\+\s\){app_name}|\1${RDGEN_APPNAME}|g" src/platform/linux.rs
             sed -ie 's|\({home}/{p}/{app_name0}2\?.toml\)|\\"\1\\"|g' src/platform/linux.rs
             sed -ie 's|\(/root/{p}/\)|\\"\1\\"|g' src/platform/linux.rs
 
@@ -611,14 +651,14 @@ jobs:
             # /usr/share/<appname>/, not /usr/share/rustdesk/. RustDesk reads
             # custom_.txt from the executable's directory, so stage a copy
             # there as well or every custom setting is ignored.
-            if [ "${{ env.appname }}" != "rustdesk" ]; then
-              mkdir -p "flutter/tmpdeb/usr/share/${{ env.appname }}"
-              cp ./custom_.txt "flutter/tmpdeb/usr/share/${{ env.appname }}/custom_.txt"
+            if [ "${RDGEN_APPNAME}" != "rustdesk" ]; then
+              mkdir -p "flutter/tmpdeb/usr/share/${RDGEN_APPNAME}"
+              cp ./custom_.txt "flutter/tmpdeb/usr/share/${RDGEN_APPNAME}/custom_.txt"
             fi
-            if [[ "${{ env.logolink_url }}" != "false" ]]; then
-              wget -O ./flutter/assets/logo.png ${{ env.logolink_url }}/get_png?filename=${{ env.logolink_file }}"&"uuid=${{ env.logolink_uuid }}
+            if [[ "${RDGEN_LOGOLINK_URL}" != "false" ]]; then
+              wget -O ./flutter/assets/logo.png "${RDGEN_LOGOLINK_URL}/get_png?filename=${RDGEN_LOGOLINK_FILE}&uuid=${RDGEN_LOGOLINK_UUID}"
             fi
-            if [[ "${{ env.iconlink_url }}" != "false" ]]; then
+            if [[ "${RDGEN_ICONLINK_URL}" != "false" ]]; then
               mv ./flutter/assets/icon.svg ./flutter/assets/icon.svg.bak
               convert ./res/icon.png ./flutter/assets/icon.svg
               convert ./res/128x128.png -resize 200% ./flutter/assets/128x128@2x.png || true
@@ -633,11 +673,11 @@ jobs:
             fi
 
             # Only run the whitelabeling steps if the custom app name is actually different
-            if [ "${{ env.appname }}" != "rustdesk" ]; then
+            if [ "${RDGEN_APPNAME}" != "rustdesk" ]; then
                 # Change files names in the output .deb
-                sed -ie "s|\(cp .* \)tmpdeb/usr/share/rustdesk/files/systemd/|\1tmpdeb/usr/share/rustdesk/files/systemd/${{ env.appname }}.service|g" build.py
-                sed -ie "s|cp -r \(.\+\)\* \([^ ]\+\)/rustdesk|mv \1rustdesk \1${{ env.appname }}; cp -r \1\* \2/${{ env.appname }}|g" build.py
-                sed -ie "s|\(tmpdeb/[^ ]*\)rustdesk|\1${{ env.appname }}|g" build.py
+                sed -ie "s|\(cp .* \)tmpdeb/usr/share/rustdesk/files/systemd/|\1tmpdeb/usr/share/rustdesk/files/systemd/${RDGEN_APPNAME}.service|g" build.py
+                sed -ie "s|cp -r \(.\+\)\* \([^ ]\+\)/rustdesk|mv \1rustdesk \1${RDGEN_APPNAME}; cp -r \1\* \2/${RDGEN_APPNAME}|g" build.py
+                sed -ie "s|\(tmpdeb/[^ ]*\)rustdesk|\1${RDGEN_APPNAME}|g" build.py
                 # The rename above is greedy in \1, so it rewrites only the LAST
                 # "rustdesk" of each path and leaves build.py's globs pointing where the
                 # staging tree never exists. Three corrections, all confined to the drm
@@ -646,34 +686,34 @@ jobs:
                 #
                 # 1. Directory component: the cp -r rename above stages into
                 #    tmpdeb/usr/share/<appname>/, but the globs kept usr/share/rustdesk/.
-                sed -ie "s|tmpdeb/usr/share/rustdesk/|tmpdeb/usr/share/${{ env.appname }}/|g" build.py
+                sed -ie "s|tmpdeb/usr/share/rustdesk/|tmpdeb/usr/share/${RDGEN_APPNAME}/|g" build.py
                 # 2. Library filename: build.py renames only the executable and copies the
                 #    bundle verbatim, so the cdylib stays librustdesk.so. The greedy sed
                 #    renamed it to lib<appname>.so, and that is the file carrying the drm
                 #    marker -- the thin Flutter launcher does not.
-                sed -ie "s|lib/lib${{ env.appname }}\.so|lib/librustdesk.so|g" build.py
+                sed -ie "s|lib/lib${RDGEN_APPNAME}\.so|lib/librustdesk.so|g" build.py
                 # 3. libdrmtap must NOT be renamed: drmtap_dl.rs dlopens the absolute path
                 #    /usr/lib/rustdesk/libdrmtap.so.0, compiled into the binary and
                 #    rewritten by nothing here. Staging it under /usr/lib/<appname>/
                 #    packages and installs cleanly, then never loads on the user's machine.
-                sed -ie "s|tmpdeb/usr/lib/${{ env.appname }}|tmpdeb/usr/lib/rustdesk|g" build.py
-                sed -ie "s|Package: rustdesk|Package: ${{ env.appname }}|g" build.py
-                sed -ie "s|RustDesk|${{ env.appname }}|g" res/rustdesk.desktop
+                sed -ie "s|tmpdeb/usr/lib/${RDGEN_APPNAME}|tmpdeb/usr/lib/rustdesk|g" build.py
+                sed -ie "s|Package: rustdesk|Package: ${RDGEN_APPNAME}|g" build.py
+                sed -ie "s|RustDesk|${RDGEN_APPNAME}|g" res/rustdesk.desktop
                 FILES=$(sed -ne "s~.*cp\s\(../\)\?\+\(.\+\.\(desktop\|service\)\)\s\+tmpdeb/.*~\2~p" build.py | sort | uniq)
                 FILES=$(echo -e "$FILES\n$(ls --color=never res/DEBIAN/*)")
                 for FILE in $(echo $FILES | sed "s/\n/ /g"); do
-                  sed -ie "s|rustdesk|${{ env.appname }}|g" $FILE
+                  sed -ie "s|rustdesk|${RDGEN_APPNAME}|g" $FILE
                 done
                 for file in "./res/rpm-flutter.spec" "./res/rpm-flutter-suse.spec"; do
-                  sed -ie "s|^\(URL:\s*\).*|\1${{ env.downloadLink }}|g" "$file"
-                  sed -ie "s|^\(Vendor:\s*\).*|\1${{ env.compname }}|g" "$file"
-                  sed -ie '/\${\?HBB}\?/!{/\(^Name:\|\/usr\|\/etc\|systemctl\)/s|rustdesk|${{ env.appname }}|g}' "$file"
-                  sed -ie '/\${\?HBB}\?/{/^install/s|\(\/usr\/.*\/\)rustdesk|\1${{ env.appname }}|g}' "$file"
-                  sed -ie '/\${\?HBB}\?/{/^mkdir/s|rustdesk|${{ env.appname }}|g}' "$file"
+                  sed -ie "s|^\(URL:\s*\).*|\1${RDGEN_DOWNLOADLINK}|g" "$file"
+                  sed -ie "s|^\(Vendor:\s*\).*|\1${RDGEN_COMPNAME}|g" "$file"
+                  sed -ie '/\${\?HBB}\?/!{/\(^Name:\|\/usr\|\/etc\|systemctl\)/s|rustdesk|'"${RDGEN_APPNAME}"'|g}' "$file"
+                  sed -ie '/\${\?HBB}\?/{/^install/s|\(\/usr\/.*\/\)rustdesk|\1'"${RDGEN_APPNAME}"'|g}' "$file"
+                  sed -ie '/\${\?HBB}\?/{/^mkdir/s|rustdesk|'"${RDGEN_APPNAME}"'|g}' "$file"
                   for extension in ".desktop" "-link.desktop" ".service"; do
-                    sed -ie "/^%files$/i\mv %{buildroot}/usr/share/${{ env.appname }}/files/rustdesk$extension %{buildroot}/usr/share/${{ env.appname }}/files/${{ env.appname }}$extension" "$file"
-                    sed -ie "/^%files$/i\sed -ie 's|RustDesk|${{ env.appname }}|g' %{buildroot}/usr/share/${{ env.appname }}/files/${{ env.appname }}$extension" "$file"
-                    sed -ie "/^%files$/i\sed -ie 's|rustdesk|${{ env.appname }}|g' %{buildroot}/usr/share/${{ env.appname }}/files/${{ env.appname }}$extension" "$file"
+                    sed -ie "/^%files$/i\mv %{buildroot}/usr/share/${RDGEN_APPNAME}/files/rustdesk$extension %{buildroot}/usr/share/${RDGEN_APPNAME}/files/${RDGEN_APPNAME}$extension" "$file"
+                    sed -ie "/^%files$/i\sed -ie 's|RustDesk|${RDGEN_APPNAME}|g' %{buildroot}/usr/share/${RDGEN_APPNAME}/files/${RDGEN_APPNAME}$extension" "$file"
+                    sed -ie "/^%files$/i\sed -ie 's|rustdesk|${RDGEN_APPNAME}|g' %{buildroot}/usr/share/${RDGEN_APPNAME}/files/${RDGEN_APPNAME}$extension" "$file"
                   done
                   sed -ie '/^%files$/i\\n' "$file"
                 done
@@ -683,21 +723,21 @@ jobs:
             # Fail loudly if the custom config is not next to the executable.
             # RustDesk only reads custom_.txt from current_exe().parent(), and a
             # missing file silently disables every baked setting.
-            if [ "${{ env.appname }}" = "rustdesk" ]; then
+            if [ "${RDGEN_APPNAME}" = "rustdesk" ]; then
               expected_dir="usr/share/rustdesk"
             else
-              expected_dir="usr/share/${{ env.appname }}"
+              expected_dir="usr/share/${RDGEN_APPNAME}"
             fi
             for name in *.deb; do
               dpkg-deb -c "$name" | grep -q "$expected_dir/custom_.txt" || {
                 echo "::error::$name does not contain $expected_dir/custom_.txt"
                 exit 1
               }
-              dpkg-deb -c "$name" | grep -q "$expected_dir/${{ env.appname }}" || {
-                echo "::error::$name does not contain $expected_dir/${{ env.appname }}"
+              dpkg-deb -c "$name" | grep -q "$expected_dir/${RDGEN_APPNAME}" || {
+                echo "::error::$name does not contain $expected_dir/${RDGEN_APPNAME}"
                 exit 1
               }
-              mv "$name" /workspace/output/"${{ env.filename }}-${{ matrix.job.arch }}.deb"
+              mv "$name" /workspace/output/"${RDGEN_FILENAME}-${{ matrix.job.arch }}.deb"
             done
 
             # rpm/suse/arch package the flutter BUNDLE (not tmpdeb), so the deb's
@@ -723,7 +763,7 @@ jobs:
             HBB=`pwd` rpmbuild ./res/rpm-flutter.spec -bb
             pushd ~/rpmbuild/RPMS/${{ matrix.job.arch }}
             for name in *.rpm; do
-                mv "$name" /workspace/output/"${{ env.filename }}-${{ matrix.job.arch }}.rpm"
+                mv "$name" /workspace/output/"${RDGEN_FILENAME}-${{ matrix.job.arch }}.rpm"
             done
 
             # rpm suse package
@@ -737,7 +777,7 @@ jobs:
             HBB=`pwd` rpmbuild ./res/rpm-flutter-suse.spec -bb
             pushd ~/rpmbuild/RPMS/${{ matrix.job.arch }}
             for name in *.rpm; do
-                mv "$name" /workspace/output/"${{ env.filename }}-suse-${{ matrix.job.arch }}.rpm"
+                mv "$name" /workspace/output/"${RDGEN_FILENAME}-suse-${{ matrix.job.arch }}.rpm"
             done
 
       # only x86_64 for arch since we can not find newest arm64 docker image to build
@@ -746,18 +786,20 @@ jobs:
       - name: Patch archlinux PKGBUILD
         continue-on-error: true
         if: matrix.job.arch == 'x86_64' && env.UPLOAD_ARTIFACT == 'true' && env.VERSION != 'master'
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
         run: |
           sed -i "s/x86_64/${{ matrix.job.arch }}/g" res/PKGBUILD
           if [[ "${{ matrix.job.arch }}" == "aarch64" ]]; then
             sed -i "s/x86_64/aarch64/g" ./res/PKGBUILD
           fi
-          if [ "${{ env.appname }}" != "rustdesk" ]; then
+          if [ "${RDGEN_APPNAME}" != "rustdesk" ]; then
             # PKGBUILD installs the bundle under /usr/share/rustdesk and links
             # /usr/bin/rustdesk; build.py renamed the executable to the custom
             # app name, so move the install dir and both sides of the symlink.
-            sed -i "s|/usr/share/rustdesk/rustdesk|/usr/share/${{ env.appname }}/${{ env.appname }}|g" res/PKGBUILD
-            sed -i "s|/usr/share/rustdesk|/usr/share/${{ env.appname }}|g" res/PKGBUILD res/pacman_install
-            sed -i "s|usr/bin/rustdesk|usr/bin/${{ env.appname }}|g" res/PKGBUILD
+            sed -i "s|/usr/share/rustdesk/rustdesk|/usr/share/${RDGEN_APPNAME}/${RDGEN_APPNAME}|g" res/PKGBUILD
+            sed -i "s|/usr/share/rustdesk|/usr/share/${RDGEN_APPNAME}|g" res/PKGBUILD res/pacman_install
+            sed -i "s|usr/bin/rustdesk|usr/bin/${RDGEN_APPNAME}|g" res/PKGBUILD
           fi
 
       - name: Build archlinux package
@@ -772,36 +814,71 @@ jobs:
       - name: Rename archlinux package
         continue-on-error: true
         if:  matrix.job.arch == 'x86_64' && env.UPLOAD_ARTIFACT == 'true' && env.VERSION != 'master'
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_VERSION: ${{ env.VERSION }}
         run: |
-          cp ./res/rustdesk-${{ env.VERSION }}-0-x86_64.pkg.tar.zst ./output/${{ env.filename }}-${{ matrix.job.arch }}.pkg.tar.zst
+          cp ./res/rustdesk-"${RDGEN_VERSION}"-0-x86_64.pkg.tar.zst ./output/"${RDGEN_FILENAME}"-${{ matrix.job.arch }}.pkg.tar.zst
 
       - name: send file to rdgen server
         if: ${{ env.rdgen == 'true' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_UUID: ${{ env.uuid }}
+          RDGEN_TOKEN: ${{ env.token }}
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 15
           shell: bash
           command: |
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./output/${{ env.filename }}-${{ matrix.job.arch }}.deb" -F "uuid=${{ env.uuid }}" ${{ secrets.GENURL }}/save_custom_client
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./output/${{ env.filename }}-${{ matrix.job.arch }}.rpm" -F "uuid=${{ env.uuid }}" ${{ secrets.GENURL }}/save_custom_client
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./output/${{ env.filename }}-suse-${{ matrix.job.arch }}.rpm" -F "uuid=${{ env.uuid }}" ${{ secrets.GENURL }}/save_custom_client
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./output/${{ env.filename }}-${{ matrix.job.arch }}.pkg.tar.zst" -F "uuid=${{ env.uuid }}" ${{ secrets.GENURL }}/save_custom_client || true
+            curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./output/${RDGEN_FILENAME}-${{ matrix.job.arch }}.deb" -F "uuid=${RDGEN_UUID}" ${{ secrets.GENURL }}/save_custom_client || exit 1
+            if [ -f "./output/${RDGEN_FILENAME}-${{ matrix.job.arch }}.rpm" ]; then
+              curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./output/${RDGEN_FILENAME}-${{ matrix.job.arch }}.rpm" -F "uuid=${RDGEN_UUID}" ${{ secrets.GENURL }}/save_custom_client || exit 1
+            else
+              echo "::warning::./output/${RDGEN_FILENAME}-${{ matrix.job.arch }}.rpm was not built"
+            fi
+            if [ -f "./output/${RDGEN_FILENAME}-suse-${{ matrix.job.arch }}.rpm" ]; then
+              curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./output/${RDGEN_FILENAME}-suse-${{ matrix.job.arch }}.rpm" -F "uuid=${RDGEN_UUID}" ${{ secrets.GENURL }}/save_custom_client || exit 1
+            else
+              echo "::warning::./output/${RDGEN_FILENAME}-suse-${{ matrix.job.arch }}.rpm was not built"
+            fi
+            if [ -f "./output/${RDGEN_FILENAME}-${{ matrix.job.arch }}.pkg.tar.zst" ]; then
+              curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./output/${RDGEN_FILENAME}-${{ matrix.job.arch }}.pkg.tar.zst" -F "uuid=${RDGEN_UUID}" ${{ secrets.GENURL }}/save_custom_client || exit 1
+            else
+              echo "::warning::./output/${RDGEN_FILENAME}-${{ matrix.job.arch }}.pkg.tar.zst was not built"
+            fi
 
       - name: send file to api server
         if: ${{ env.rdgen == 'false' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_TOKEN: ${{ env.token }}
+          RDGEN_APISERVER: ${{ env.apiServer }}
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 15
           shell: bash
           command: |
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./output/${{ env.filename }}-${{ matrix.job.arch }}.deb" ${{ env.apiServer }}/api/save_custom_client
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./output/${{ env.filename }}-${{ matrix.job.arch }}.rpm" ${{ env.apiServer }}/api/save_custom_client
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./output/${{ env.filename }}-suse-${{ matrix.job.arch }}.rpm" ${{ env.apiServer }}/api/save_custom_client
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./output/${{ env.filename }}-${{ matrix.job.arch }}.pkg.tar.zst" ${{ env.apiServer }}/api/save_custom_client || true
+            curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./output/${RDGEN_FILENAME}-${{ matrix.job.arch }}.deb" "${RDGEN_APISERVER}/api/save_custom_client" || exit 1
+            if [ -f "./output/${RDGEN_FILENAME}-${{ matrix.job.arch }}.rpm" ]; then
+              curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./output/${RDGEN_FILENAME}-${{ matrix.job.arch }}.rpm" "${RDGEN_APISERVER}/api/save_custom_client" || exit 1
+            else
+              echo "::warning::./output/${RDGEN_FILENAME}-${{ matrix.job.arch }}.rpm was not built"
+            fi
+            if [ -f "./output/${RDGEN_FILENAME}-suse-${{ matrix.job.arch }}.rpm" ]; then
+              curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./output/${RDGEN_FILENAME}-suse-${{ matrix.job.arch }}.rpm" "${RDGEN_APISERVER}/api/save_custom_client" || exit 1
+            else
+              echo "::warning::./output/${RDGEN_FILENAME}-suse-${{ matrix.job.arch }}.rpm was not built"
+            fi
+            if [ -f "./output/${RDGEN_FILENAME}-${{ matrix.job.arch }}.pkg.tar.zst" ]; then
+              curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./output/${RDGEN_FILENAME}-${{ matrix.job.arch }}.pkg.tar.zst" "${RDGEN_APISERVER}/api/save_custom_client" || exit 1
+            else
+              echo "::warning::./output/${RDGEN_FILENAME}-${{ matrix.job.arch }}.pkg.tar.zst was not built"
+            fi
 
       - name: Upload deb
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # master
@@ -841,8 +918,10 @@ jobs:
 
       - name: Set rdgen value
         if: ${{ env.rdgen == 'false' }}
+        env:
+          RDGEN_APISERVER: ${{ env.apiServer }}
         run: |
-          echo "STATUS_URL=${{ env.apiServer }}/api/updategh" >> $GITHUB_ENV
+          echo "STATUS_URL=${RDGEN_APISERVER}/api/updategh" >> $GITHUB_ENV
 
       - name: Maximize build space
         run: |
@@ -876,21 +955,28 @@ jobs:
         continue-on-error: true
         if: ${{ inputs.app_version != '' }}
         shell: bash
+        env:
+          RDGEN_APP_VERSION: ${{ inputs.app_version }}
         run: |
-          sed -i -e 's|^version = ".*"|version = "${{ inputs.app_version }}"|' ./Cargo.toml
-          sed -i '/name = "rustdesk"/ {n; s/version = ".*"/version = "${{ inputs.app_version }}"/}' ./Cargo.lock
+          # an input of the dispatch, so it did not pass the check of decrypt-secrets
+          [[ "${RDGEN_APP_VERSION}" =~ ^[0-9A-Za-z.+-]+$ ]] || { echo "::error::app_version has a character that is not allowed"; exit 1; }
+          sed -i -e 's|^version = ".*"|version = "'"${RDGEN_APP_VERSION}"'"|' ./Cargo.toml
+          sed -i '/name = "rustdesk"/ {n; s/version = ".*"/version = "'"${RDGEN_APP_VERSION}"'"/}' ./Cargo.lock
           grep '^version = ' ./Cargo.toml
 
       - name: Apply allow_custom_update patch
         continue-on-error: true
         if: ${{ env.update_public_key != '' }}
         shell: bash
+        env:
+          RDGEN_DOWNLOADLINK: ${{ env.downloadLink }}
+          RDGEN_UPDATE_PUBLIC_KEY: ${{ env.update_public_key }}
         run: |
           curl -sSL -o allow_custom_update.py https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/.github/patches/allow_custom_update.py
           python3 allow_custom_update.py \
             --rustdesk-root . \
-            --update-url "${{ env.downloadLink}}/api/version/latest" \
-            --ed25519-public-key "${{ env.update_public_key }}"
+            --update-url "${RDGEN_DOWNLOADLINK}/api/version/latest" \
+            --ed25519-public-key "${RDGEN_UPDATE_PUBLIC_KEY}"
 
       - name: Set Swap Space
         uses: pierotofy/set-swap-space@fc79b3f67fa8a838184ce84a674ca12238d2c761 # master
@@ -983,6 +1069,10 @@ jobs:
       - name: icon stuff
         if: ${{ env.iconlink_url != 'false' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_ICONLINK_URL: ${{ env.iconlink_url }}
+          RDGEN_ICONLINK_FILE: ${{ env.iconlink_file }}
+          RDGEN_ICONLINK_UUID: ${{ env.iconlink_uuid }}
         with:
           timeout_minutes: 5
           max_attempts: 3
@@ -992,7 +1082,7 @@ jobs:
             mv ./res/icon.ico ./res/icon.ico.bak
             mv ./res/icon.png ./res/icon.png.bak
             mv ./res/tray-icon.ico ./res/tray-icon.ico.bak
-            wget -O ./res/icon.png ${{ env.iconlink_url }}/get_png?filename=${{ env.iconlink_file }}"&"uuid=${{ env.iconlink_uuid }}
+            wget -O ./res/icon.png "${RDGEN_ICONLINK_URL}/get_png?filename=${RDGEN_ICONLINK_FILE}&uuid=${RDGEN_ICONLINK_UUID}"
             mv ./res/32x32.png ./res/32x32.png.bak
             mv ./res/64x64.png ./res/64x64.png.bak
             mv ./res/128x128.png ./res/128x128.png.bak
@@ -1009,33 +1099,37 @@ jobs:
         if: env.appname != 'rustdesk'
         continue-on-error: true
         shell: bash
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
         run: |
-          sed -i -e 's|description = "RustDesk Remote Desktop"|description = "${{ env.appname }}"|' ./Cargo.toml
-          sed -i -e 's|ProductName = "RustDesk"|ProductName = "${{ env.appname }}"|' ./Cargo.toml
-          sed -i -e 's|FileDescription = "RustDesk Remote Desktop"|FileDescription = "${{ env.appname }}"|' ./Cargo.toml
-          sed -i -e 's|OriginalFilename = "rustdesk.exe"|OriginalFilename = "${{ env.appname }}.exe"|' ./Cargo.toml
-          sed -i -e 's|description = "RustDesk Remote Desktop"|description = "${{ env.appname }}"|' ./libs/portable/Cargo.toml
-          sed -i -e 's|ProductName = "RustDesk"|ProductName = "${{ env.appname }}"|' ./libs/portable/Cargo.toml
-          sed -i -e 's|FileDescription = "RustDesk Remote Desktop"|FileDescription = "${{ env.appname }}"|' ./libs/portable/Cargo.toml
-          sed -i -e 's|OriginalFilename = "rustdesk.exe"|OriginalFilename = "${{ env.appname }}.exe"|' ./libs/portable/Cargo.toml
-          sed -i -e 's|const APP_PREFIX: \&str = "rustdesk";|const APP_PREFIX: \&str = "${{ env.appname }}";|' ./libs/portable/src/main.rs
-          find ./src/lang -name "*.rs" -exec sed -i -e 's|RustDesk|${{ env.appname }}|' {} \;
+          sed -i -e 's|description = "RustDesk Remote Desktop"|description = "'"${RDGEN_APPNAME}"'"|' ./Cargo.toml
+          sed -i -e 's|ProductName = "RustDesk"|ProductName = "'"${RDGEN_APPNAME}"'"|' ./Cargo.toml
+          sed -i -e 's|FileDescription = "RustDesk Remote Desktop"|FileDescription = "'"${RDGEN_APPNAME}"'"|' ./Cargo.toml
+          sed -i -e 's|OriginalFilename = "rustdesk.exe"|OriginalFilename = "'"${RDGEN_APPNAME}"'.exe"|' ./Cargo.toml
+          sed -i -e 's|description = "RustDesk Remote Desktop"|description = "'"${RDGEN_APPNAME}"'"|' ./libs/portable/Cargo.toml
+          sed -i -e 's|ProductName = "RustDesk"|ProductName = "'"${RDGEN_APPNAME}"'"|' ./libs/portable/Cargo.toml
+          sed -i -e 's|FileDescription = "RustDesk Remote Desktop"|FileDescription = "'"${RDGEN_APPNAME}"'"|' ./libs/portable/Cargo.toml
+          sed -i -e 's|OriginalFilename = "rustdesk.exe"|OriginalFilename = "'"${RDGEN_APPNAME}"'.exe"|' ./libs/portable/Cargo.toml
+          sed -i -e 's|const APP_PREFIX: \&str = "rustdesk";|const APP_PREFIX: \&str = "'"${RDGEN_APPNAME}"'";|' ./libs/portable/src/main.rs
+          find ./src/lang -name "*.rs" -exec sed -i -e 's|RustDesk|'"${RDGEN_APPNAME}"'|' {} \;
 
       - name: change company name
         if: env.compname != 'Purslane Ltd'
         continue-on-error: true
         shell: bash
+        env:
+          RDGEN_COMPNAME: ${{ env.compname }}
         run: |
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./Cargo.toml
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./libs/portable/Cargo.toml
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./src/ui/index.tis
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./src/main.rs
-          sed -i -e 's|Purslane Ltd.|${{ env.compname }}|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e 's|Purslane Ltd.|${{ env.compname }}|' ./Cargo.toml
-          sed -i -e 's|Purslane Ltd.|${{ env.compname }}|' ./libs/portable/Cargo.toml
-          sed -i -e 's|Purslane Ltd.|${{ env.compname }}|' ./src/ui/index.tis
-          sed -i -e 's|Purslane Ltd|${{ env.compname }}|' ./src/main.rs
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./Cargo.toml
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./libs/portable/Cargo.toml
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./src/ui/index.tis
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./src/main.rs
+          sed -i -e 's|Purslane Ltd.|'"${RDGEN_COMPNAME}"'|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e 's|Purslane Ltd.|'"${RDGEN_COMPNAME}"'|' ./Cargo.toml
+          sed -i -e 's|Purslane Ltd.|'"${RDGEN_COMPNAME}"'|' ./libs/portable/Cargo.toml
+          sed -i -e 's|Purslane Ltd.|'"${RDGEN_COMPNAME}"'|' ./src/ui/index.tis
+          sed -i -e 's|Purslane Ltd|'"${RDGEN_COMPNAME}"'|' ./src/main.rs
           
       - name: set server, serverPort, key, and apiserver
         continue-on-error: true
@@ -1088,6 +1182,8 @@ jobs:
 
       - name: allow custom.txt
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_CUSTOM: ${{ env.custom }}
         with:
           timeout_minutes: 5
           max_attempts: 3
@@ -1100,7 +1196,7 @@ jobs:
             python forcePresetPassword.py
             wget https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/.github/patches/removeSetupServerTip.diff
             git apply removeSetupServerTip.diff
-            echo -n '${{ env.custom }}' > ./custom_.txt
+            echo -n "${RDGEN_CUSTOM}" > ./custom_.txt
 
       - name: apply theme colors
         shell: bash
@@ -1112,23 +1208,27 @@ jobs:
         if: env.urlLink != 'https://rustdesk.com'
         continue-on-error: true
         shell: bash
+        env:
+          RDGEN_URLLINK: ${{ env.urlLink }}
         run: |  
-          sed -i -e 's|Homepage: https://rustdesk.com|Homepage: ${{ env.urlLink }}|' ./build.py
-          sed -i -e "s|launchUrl(Uri.parse('https://rustdesk.com'));|launchUrl(Uri.parse('${{ env.urlLink }}'));|" ./flutter/lib/common.dart
-          sed -i -e "s|launchUrlString('https://rustdesk.com');|launchUrlString('${{ env.urlLink }}');|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${{ env.urlLink }}/privacy.html')|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e "s|const url = 'https://rustdesk.com/';|const url = '${{ env.urlLink }}';|" ./flutter/lib/mobile/pages/settings_page.dart
-          sed -i -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${{ env.urlLink }}/privacy.html')|" ./flutter/lib/mobile/pages/settings_page.dart
-          sed -i -e "s|https://rustdesk.com/privacy.html|${{ env.urlLink }}/privacy.html|" ./flutter/lib/desktop/pages/install_page.dart
+          sed -i -e 's|Homepage: https://rustdesk.com|Homepage: '"${RDGEN_URLLINK}"'|' ./build.py
+          sed -i -e "s|launchUrl(Uri.parse('https://rustdesk.com'));|launchUrl(Uri.parse('${RDGEN_URLLINK}'));|" ./flutter/lib/common.dart
+          sed -i -e "s|launchUrlString('https://rustdesk.com');|launchUrlString('${RDGEN_URLLINK}');|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${RDGEN_URLLINK}/privacy.html')|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e "s|const url = 'https://rustdesk.com/';|const url = '${RDGEN_URLLINK}';|" ./flutter/lib/mobile/pages/settings_page.dart
+          sed -i -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${RDGEN_URLLINK}/privacy.html')|" ./flutter/lib/mobile/pages/settings_page.dart
+          sed -i -e "s|https://rustdesk.com/privacy.html|${RDGEN_URLLINK}/privacy.html|" ./flutter/lib/desktop/pages/install_page.dart
 
       - name: change download link to custom
         if: env.downloadLink != 'https://rustdesk.com/download'
         continue-on-error: true
         shell: bash
+        env:
+          RDGEN_DOWNLOADLINK: ${{ env.downloadLink }}
         run: |
-          sed -i -e 's|https://rustdesk.com/download|${{ env.downloadLink }}|' ./flutter/lib/desktop/pages/desktop_home_page.dart
-          sed -i -e 's|https://rustdesk.com/download|${{ env.downloadLink }}|' ./flutter/lib/mobile/pages/connection_page.dart
-          sed -i -e 's|https://rustdesk.com/download|${{ env.downloadLink }}|' ./src/ui/index.tis
+          sed -i -e 's|https://rustdesk.com/download|'"${RDGEN_DOWNLOADLINK}"'|' ./flutter/lib/desktop/pages/desktop_home_page.dart
+          sed -i -e 's|https://rustdesk.com/download|'"${RDGEN_DOWNLOADLINK}"'|' ./flutter/lib/mobile/pages/connection_page.dart
+          sed -i -e 's|https://rustdesk.com/download|'"${RDGEN_DOWNLOADLINK}"'|' ./src/ui/index.tis
 
       - name: fix connection delay
         continue-on-error: true
@@ -1185,6 +1285,15 @@ jobs:
       - uses: rustdesk-org/run-on-arch-action@d3fcfbb632b84cf7f6bc772bfaaa2c2f4f8789a8 # no release tag; commit 2026-05-26
         name: Build rustdesk
         id: vcpkg
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
+          RDGEN_COMPNAME: ${{ env.compname }}
+          RDGEN_DOWNLOADLINK: ${{ env.downloadLink }}
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_ICONLINK_URL: ${{ env.iconlink_url }}
+          RDGEN_LOGOLINK_URL: ${{ env.logolink_url }}
+          RDGEN_LOGOLINK_FILE: ${{ env.logolink_file }}
+          RDGEN_LOGOLINK_UUID: ${{ env.logolink_uuid }}
         with:
           arch: x86_64
           distro: ubuntu18.04
@@ -1195,6 +1304,14 @@ jobs:
           dockerRunArgs: |
             --volume "${PWD}:/workspace"
             --volume "/opt/artifacts:/opt/artifacts"
+            --env RDGEN_APPNAME
+            --env RDGEN_COMPNAME
+            --env RDGEN_DOWNLOADLINK
+            --env RDGEN_FILENAME
+            --env RDGEN_ICONLINK_URL
+            --env RDGEN_LOGOLINK_URL
+            --env RDGEN_LOGOLINK_FILE
+            --env RDGEN_LOGOLINK_UUID
           shell: /bin/bash
           install: |
             apt-get update -y
@@ -1264,7 +1381,7 @@ jobs:
               esac
             done
 
-            sed -ie "s|\(systemctl\s\+\S\+\s\){app_name}|\1${{ env.appname }}|g" src/platform/linux.rs
+            sed -ie "s|\(systemctl\s\+\S\+\s\){app_name}|\1${RDGEN_APPNAME}|g" src/platform/linux.rs
             sed -ie 's|\({home}/{p}/{app_name0}2\?.toml\)|\\"\1\\"|g' src/platform/linux.rs
             sed -ie 's|\(/root/{p}/\)|\\"\1\\"|g' src/platform/linux.rs
 
@@ -1298,14 +1415,14 @@ jobs:
             # /usr/share/<appname>/, not /usr/share/rustdesk/. RustDesk reads
             # custom_.txt from the executable's directory, so stage a copy
             # there as well or every custom setting is ignored.
-            if [ "${{ env.appname }}" != "rustdesk" ]; then
-              mkdir -p "flutter/tmpdeb/usr/share/${{ env.appname }}"
-              cp ./custom_.txt "flutter/tmpdeb/usr/share/${{ env.appname }}/custom_.txt"
+            if [ "${RDGEN_APPNAME}" != "rustdesk" ]; then
+              mkdir -p "flutter/tmpdeb/usr/share/${RDGEN_APPNAME}"
+              cp ./custom_.txt "flutter/tmpdeb/usr/share/${RDGEN_APPNAME}/custom_.txt"
             fi
-            if [[ "${{ env.logolink_url }}" != "false" ]]; then
-              wget -O ./flutter/assets/logo.png ${{ env.logolink_url }}/get_png?filename=${{ env.logolink_file }}"&"uuid=${{ env.logolink_uuid }}
+            if [[ "${RDGEN_LOGOLINK_URL}" != "false" ]]; then
+              wget -O ./flutter/assets/logo.png "${RDGEN_LOGOLINK_URL}/get_png?filename=${RDGEN_LOGOLINK_FILE}&uuid=${RDGEN_LOGOLINK_UUID}"
             fi
-            if [[ "${{ env.iconlink_url }}" != "false" ]]; then
+            if [[ "${RDGEN_ICONLINK_URL}" != "false" ]]; then
               mv ./flutter/assets/icon.svg ./flutter/assets/icon.svg.bak
               convert ./res/icon.png ./flutter/assets/icon.svg
               convert ./res/128x128.png -resize 200% ./flutter/assets/128x128@2x.png || true
@@ -1316,10 +1433,10 @@ jobs:
               popd
             fi
 
-            if [ "${{ env.appname }}" != "rustdesk" ]; then
-                sed -ie "s|\(cp .* \)tmpdeb/usr/share/rustdesk/files/systemd/|\1tmpdeb/usr/share/rustdesk/files/systemd/${{ env.appname }}.service|g" build.py
-                sed -ie "s|cp -r \(.\+\)\* \([^ ]\+\)/rustdesk|mv \1rustdesk \1${{ env.appname }}; cp -r \1\* \2/${{ env.appname }}|g" build.py
-                sed -ie "s|\(tmpdeb/[^ ]*\)rustdesk|\1${{ env.appname }}|g" build.py
+            if [ "${RDGEN_APPNAME}" != "rustdesk" ]; then
+                sed -ie "s|\(cp .* \)tmpdeb/usr/share/rustdesk/files/systemd/|\1tmpdeb/usr/share/rustdesk/files/systemd/${RDGEN_APPNAME}.service|g" build.py
+                sed -ie "s|cp -r \(.\+\)\* \([^ ]\+\)/rustdesk|mv \1rustdesk \1${RDGEN_APPNAME}; cp -r \1\* \2/${RDGEN_APPNAME}|g" build.py
+                sed -ie "s|\(tmpdeb/[^ ]*\)rustdesk|\1${RDGEN_APPNAME}|g" build.py
                 # The rename above is greedy in \1, so it rewrites only the LAST
                 # "rustdesk" of each path and leaves build.py's globs pointing where the
                 # staging tree never exists. Three corrections, all confined to the drm
@@ -1328,78 +1445,86 @@ jobs:
                 #
                 # 1. Directory component: the cp -r rename above stages into
                 #    tmpdeb/usr/share/<appname>/, but the globs kept usr/share/rustdesk/.
-                sed -ie "s|tmpdeb/usr/share/rustdesk/|tmpdeb/usr/share/${{ env.appname }}/|g" build.py
+                sed -ie "s|tmpdeb/usr/share/rustdesk/|tmpdeb/usr/share/${RDGEN_APPNAME}/|g" build.py
                 # 2. Library filename: build.py renames only the executable and copies the
                 #    bundle verbatim, so the cdylib stays librustdesk.so. The greedy sed
                 #    renamed it to lib<appname>.so, and that is the file carrying the drm
                 #    marker -- the thin Flutter launcher does not.
-                sed -ie "s|lib/lib${{ env.appname }}\.so|lib/librustdesk.so|g" build.py
+                sed -ie "s|lib/lib${RDGEN_APPNAME}\.so|lib/librustdesk.so|g" build.py
                 # 3. libdrmtap must NOT be renamed: drmtap_dl.rs dlopens the absolute path
                 #    /usr/lib/rustdesk/libdrmtap.so.0, compiled into the binary and
                 #    rewritten by nothing here. Staging it under /usr/lib/<appname>/
                 #    packages and installs cleanly, then never loads on the user's machine.
-                sed -ie "s|tmpdeb/usr/lib/${{ env.appname }}|tmpdeb/usr/lib/rustdesk|g" build.py
-                sed -ie "s|Package: rustdesk|Package: ${{ env.appname }}|g" build.py
-                sed -ie "s|RustDesk|${{ env.appname }}|g" res/rustdesk.desktop
+                sed -ie "s|tmpdeb/usr/lib/${RDGEN_APPNAME}|tmpdeb/usr/lib/rustdesk|g" build.py
+                sed -ie "s|Package: rustdesk|Package: ${RDGEN_APPNAME}|g" build.py
+                sed -ie "s|RustDesk|${RDGEN_APPNAME}|g" res/rustdesk.desktop
                 FILES=$(sed -ne "s~.*cp\s\(../\)\?\+\(.\+\.\(desktop\|service\)\)\s\+tmpdeb/.*~\2~p" build.py | sort | uniq)
                 FILES=$(echo -e "$FILES\n$(ls --color=never res/DEBIAN/*)")
                 for FILE in $(echo $FILES | sed "s/\n/ /g"); do
-                  sed -ie "s|rustdesk|${{ env.appname }}|g" $FILE
+                  sed -ie "s|rustdesk|${RDGEN_APPNAME}|g" $FILE
                 done
                 for file in "./res/rpm-flutter.spec" "./res/rpm-flutter-suse.spec"; do
-                  sed -ie "s|^\(URL:\s*\).*|\1${{ env.downloadLink }}|g" "$file"
-                  sed -ie "s|^\(Vendor:\s*\).*|\1${{ env.compname }}|g" "$file"
-                  sed -ie '/\${\?HBB}\?/!{/\(^Name:\|\/usr\|\/etc\|systemctl\)/s|rustdesk|${{ env.appname }}|g}' "$file"
-                  sed -ie '/\${\?HBB}\?/{/^install/s|\(\/usr\/.*\/\)rustdesk|\1${{ env.appname }}|g}' "$file"
-                  sed -ie '/\${\?HBB}\?/{/^mkdir/s|rustdesk|${{ env.appname }}|g}' "$file"
+                  sed -ie "s|^\(URL:\s*\).*|\1${RDGEN_DOWNLOADLINK}|g" "$file"
+                  sed -ie "s|^\(Vendor:\s*\).*|\1${RDGEN_COMPNAME}|g" "$file"
+                  sed -ie '/\${\?HBB}\?/!{/\(^Name:\|\/usr\|\/etc\|systemctl\)/s|rustdesk|'"${RDGEN_APPNAME}"'|g}' "$file"
+                  sed -ie '/\${\?HBB}\?/{/^install/s|\(\/usr\/.*\/\)rustdesk|\1'"${RDGEN_APPNAME}"'|g}' "$file"
+                  sed -ie '/\${\?HBB}\?/{/^mkdir/s|rustdesk|'"${RDGEN_APPNAME}"'|g}' "$file"
                   for extension in ".desktop" "-link.desktop" ".service"; do
-                    sed -ie "/^%files$/i\mv %{buildroot}/usr/share/${{ env.appname }}/files/rustdesk$extension %{buildroot}/usr/share/${{ env.appname }}/files/${{ env.appname }}$extension" "$file"
-                    sed -ie "/^%files$/i\sed -ie 's|RustDesk|${{ env.appname }}|g' %{buildroot}/usr/share/${{ env.appname }}/files/${{ env.appname }}$extension" "$file"
-                    sed -ie "/^%files$/i\sed -ie 's|rustdesk|${{ env.appname }}|g' %{buildroot}/usr/share/${{ env.appname }}/files/${{ env.appname }}$extension" "$file"
+                    sed -ie "/^%files$/i\mv %{buildroot}/usr/share/${RDGEN_APPNAME}/files/rustdesk$extension %{buildroot}/usr/share/${RDGEN_APPNAME}/files/${RDGEN_APPNAME}$extension" "$file"
+                    sed -ie "/^%files$/i\sed -ie 's|RustDesk|${RDGEN_APPNAME}|g' %{buildroot}/usr/share/${RDGEN_APPNAME}/files/${RDGEN_APPNAME}$extension" "$file"
+                    sed -ie "/^%files$/i\sed -ie 's|rustdesk|${RDGEN_APPNAME}|g' %{buildroot}/usr/share/${RDGEN_APPNAME}/files/${RDGEN_APPNAME}$extension" "$file"
                   done
                   sed -ie '/^%files$/i\\n' "$file"
                 done
             fi
 
             python3 ./build.py --flutter --drm --hwcodec --unix-file-copy-paste --skip-cargo
-            if [ "${{ env.appname }}" = "rustdesk" ]; then
+            if [ "${RDGEN_APPNAME}" = "rustdesk" ]; then
               expected_dir="usr/share/rustdesk"
             else
-              expected_dir="usr/share/${{ env.appname }}"
+              expected_dir="usr/share/${RDGEN_APPNAME}"
             fi
             for name in *.deb; do
               dpkg-deb -c "$name" | grep -q "$expected_dir/custom_.txt" || {
                 echo "::error::$name does not contain $expected_dir/custom_.txt"
                 exit 1
               }
-              dpkg-deb -c "$name" | grep -q "$expected_dir/${{ env.appname }}" || {
-                echo "::error::$name does not contain $expected_dir/${{ env.appname }}"
+              dpkg-deb -c "$name" | grep -q "$expected_dir/${RDGEN_APPNAME}" || {
+                echo "::error::$name does not contain $expected_dir/${RDGEN_APPNAME}"
                 exit 1
               }
-              mv "$name" /workspace/output/"${{ env.filename }}-unattended-wayland-x86_64.deb"
+              mv "$name" /workspace/output/"${RDGEN_FILENAME}-unattended-wayland-x86_64.deb"
             done
 
       - name: send file to rdgen server
         if: ${{ env.rdgen == 'true' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_UUID: ${{ env.uuid }}
+          RDGEN_TOKEN: ${{ env.token }}
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 15
           shell: bash
           command: |
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./output/${{ env.filename }}-unattended-wayland-x86_64.deb" -F "uuid=${{ env.uuid }}" ${{ secrets.GENURL }}/save_custom_client
+            curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./output/${RDGEN_FILENAME}-unattended-wayland-x86_64.deb" -F "uuid=${RDGEN_UUID}" ${{ secrets.GENURL }}/save_custom_client
 
       - name: send file to api server
         if: ${{ env.rdgen == 'false' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_TOKEN: ${{ env.token }}
+          RDGEN_APISERVER: ${{ env.apiServer }}
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 15
           shell: bash
           command: |
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./output/${{ env.filename }}-unattended-wayland-x86_64.deb" ${{ env.apiServer }}/api/save_custom_client
+            curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./output/${RDGEN_FILENAME}-unattended-wayland-x86_64.deb" "${RDGEN_APISERVER}/api/save_custom_client"
 
       - name: Upload deb
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # master
@@ -1450,21 +1575,28 @@ jobs:
         continue-on-error: true
         if: ${{ inputs.app_version != '' }}
         shell: bash
+        env:
+          RDGEN_APP_VERSION: ${{ inputs.app_version }}
         run: |
-          sed -i -e 's|^version = ".*"|version = "${{ inputs.app_version }}"|' ./Cargo.toml
-          sed -i '/name = "rustdesk"/ {n; s/version = ".*"/version = "${{ inputs.app_version }}"/}' ./Cargo.lock
+          # an input of the dispatch, so it did not pass the check of decrypt-secrets
+          [[ "${RDGEN_APP_VERSION}" =~ ^[0-9A-Za-z.+-]+$ ]] || { echo "::error::app_version has a character that is not allowed"; exit 1; }
+          sed -i -e 's|^version = ".*"|version = "'"${RDGEN_APP_VERSION}"'"|' ./Cargo.toml
+          sed -i '/name = "rustdesk"/ {n; s/version = ".*"/version = "'"${RDGEN_APP_VERSION}"'"/}' ./Cargo.lock
           grep '^version = ' ./Cargo.toml
 
       - name: Apply allow_custom_update patch
         continue-on-error: true
         if: ${{ env.update_public_key != '' }}
         shell: bash
+        env:
+          RDGEN_DOWNLOADLINK: ${{ env.downloadLink }}
+          RDGEN_UPDATE_PUBLIC_KEY: ${{ env.update_public_key }}
         run: |
           curl -sSL -o allow_custom_update.py https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/.github/patches/allow_custom_update.py
           python3 allow_custom_update.py \
             --rustdesk-root . \
-            --update-url "${{ env.downloadLink}}/api/version/latest" \
-            --ed25519-public-key "${{ env.update_public_key }}"
+            --update-url "${RDGEN_DOWNLOADLINK}/api/version/latest" \
+            --ed25519-public-key "${RDGEN_UPDATE_PUBLIC_KEY}"
 
       - name: Download Binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # master
@@ -1473,12 +1605,18 @@ jobs:
           path: .
 
       - name: Rename Binary
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
         run: |
-          mv ${{ env.filename }}-${{ matrix.job.arch }}.deb appimage/rustdesk.deb
+          mv "${RDGEN_FILENAME}"-${{ matrix.job.arch }}.deb appimage/rustdesk.deb
 
       - name: icon stuff
         if: ${{ env.iconlink_url != 'false' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_ICONLINK_URL: ${{ env.iconlink_url }}
+          RDGEN_ICONLINK_FILE: ${{ env.iconlink_file }}
+          RDGEN_ICONLINK_UUID: ${{ env.iconlink_uuid }}
         with:
           timeout_minutes: 5
           max_attempts: 3
@@ -1488,7 +1626,7 @@ jobs:
             mv ./res/icon.ico ./res/icon.ico.bak
             mv ./res/icon.png ./res/icon.png.bak
             mv ./res/tray-icon.ico ./res/tray-icon.ico.bak
-            wget -O ./res/icon.png ${{ env.iconlink_url }}/get_png?filename=${{ env.iconlink_file }}"&"uuid=${{ env.iconlink_uuid }}
+            wget -O ./res/icon.png "${RDGEN_ICONLINK_URL}/get_png?filename=${RDGEN_ICONLINK_FILE}&uuid=${RDGEN_ICONLINK_UUID}"
             mv ./res/32x32.png ./res/32x32.png.bak
             mv ./res/64x64.png ./res/64x64.png.bak
             mv ./res/128x128.png ./res/128x128.png.bak
@@ -1510,8 +1648,11 @@ jobs:
 
       - name: Build AppImage
         shell: bash
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
+          RDGEN_FILENAME: ${{ env.filename }}
         run: |
-          if [ "${{ env.appname }}" != "rustdesk" ] && [ "${{ env.appname }}" != "RustDesk" ]; then
+          if [ "${RDGEN_APPNAME}" != "rustdesk" ] && [ "${RDGEN_APPNAME}" != "RustDesk" ]; then
             # The recipe's script does `bsdtar -zxvf rustdesk.deb`, so after the sed
             # below it looks for <appname>.deb -- the deb must end up under exactly
             # that name. Renaming it to <filename>.deb only matched when appname and
@@ -1519,8 +1660,8 @@ jobs:
             # because `appimage/*` globs it too, and sed over an ar archive rewrites
             # bytes inside it.
             mv appimage/rustdesk.deb "${RUNNER_TEMP}/appimage-payload.deb"
-            sed -ie "s|rustdesk|${{ env.appname }}|g" appimage/*
-            mv "${RUNNER_TEMP}/appimage-payload.deb" "appimage/${{ env.appname }}.deb"
+            sed -ie "s|rustdesk|${RDGEN_APPNAME}|g" appimage/*
+            mv "${RUNNER_TEMP}/appimage-payload.deb" "appimage/${RDGEN_APPNAME}.deb"
           fi
           sudo apt-get update -y
           sudo apt-get install -y libarchive-tools libfuse2
@@ -1536,7 +1677,7 @@ jobs:
           #   mv: cannot stat './*-master-x86_64.AppImage': No such file or directory
           # Match on the arch suffix instead, and exclude the destination name so this
           # can never try to move a file onto itself.
-          dest="${{ env.filename }}-${{ matrix.job.arch }}.AppImage"
+          dest="${RDGEN_FILENAME}-${{ matrix.job.arch }}.AppImage"
           src=$(find . -maxdepth 1 -name "*-${{ matrix.job.arch }}.AppImage" ! -name "$dest" | head -1)
           if [ -z "$src" ]; then
             echo "::error::no *-${{ matrix.job.arch }}.AppImage produced by appimage-builder"; ls -l; exit 1
@@ -1547,24 +1688,32 @@ jobs:
       - name: send file to rdgen server
         if: ${{ env.rdgen == 'true' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_UUID: ${{ env.uuid }}
+          RDGEN_TOKEN: ${{ env.token }}
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 15
           shell: bash
           command: |
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./appimage/${{ env.filename }}-${{ matrix.job.arch }}.AppImage" -F "uuid=${{ env.uuid }}" ${{ secrets.GENURL }}/save_custom_client
+            curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./appimage/${RDGEN_FILENAME}-${{ matrix.job.arch }}.AppImage" -F "uuid=${RDGEN_UUID}" ${{ secrets.GENURL }}/save_custom_client
           
       - name: send file to api server
         if: ${{ env.rdgen == 'false' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_TOKEN: ${{ env.token }}
+          RDGEN_APISERVER: ${{ env.apiServer }}
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 15
           shell: bash
           command: |
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./appimage/${{ env.filename }}-${{ matrix.job.arch }}.AppImage" ${{ env.apiServer }}/api/save_custom_client
+            curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./appimage/${RDGEN_FILENAME}-${{ matrix.job.arch }}.AppImage" "${RDGEN_APISERVER}/api/save_custom_client"
 
   build-flatpak:
     name: Build flatpak ${{ matrix.job.target }}${{ matrix.job.suffix }}
@@ -1622,21 +1771,28 @@ jobs:
         continue-on-error: true
         if: ${{ inputs.app_version != '' }}
         shell: bash
+        env:
+          RDGEN_APP_VERSION: ${{ inputs.app_version }}
         run: |
-          sed -i -e 's|^version = ".*"|version = "${{ inputs.app_version }}"|' ./Cargo.toml
-          sed -i '/name = "rustdesk"/ {n; s/version = ".*"/version = "${{ inputs.app_version }}"/}' ./Cargo.lock
+          # an input of the dispatch, so it did not pass the check of decrypt-secrets
+          [[ "${RDGEN_APP_VERSION}" =~ ^[0-9A-Za-z.+-]+$ ]] || { echo "::error::app_version has a character that is not allowed"; exit 1; }
+          sed -i -e 's|^version = ".*"|version = "'"${RDGEN_APP_VERSION}"'"|' ./Cargo.toml
+          sed -i '/name = "rustdesk"/ {n; s/version = ".*"/version = "'"${RDGEN_APP_VERSION}"'"/}' ./Cargo.lock
           grep '^version = ' ./Cargo.toml
 
       - name: Apply allow_custom_update patch
         continue-on-error: true
         if: ${{ env.update_public_key != '' }}
         shell: bash
+        env:
+          RDGEN_DOWNLOADLINK: ${{ env.downloadLink }}
+          RDGEN_UPDATE_PUBLIC_KEY: ${{ env.update_public_key }}
         run: |
           curl -sSL -o allow_custom_update.py https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/.github/patches/allow_custom_update.py
           python3 allow_custom_update.py \
             --rustdesk-root . \
-            --update-url "${{ env.downloadLink}}/api/version/latest" \
-            --ed25519-public-key "${{ env.update_public_key }}"
+            --update-url "${RDGEN_DOWNLOADLINK}/api/version/latest" \
+            --ed25519-public-key "${RDGEN_UPDATE_PUBLIC_KEY}"
 
       - name: Download Binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # master
@@ -1645,14 +1801,19 @@ jobs:
           path: .
 
       - name: Rename Binary
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
         run: |
-          mv ${{ env.filename }}-${{ matrix.job.arch }}.deb flatpak/rustdesk.deb
+          mv "${RDGEN_FILENAME}"-${{ matrix.job.arch }}.deb flatpak/rustdesk.deb
 
       - uses: rustdesk-org/run-on-arch-action@d3fcfbb632b84cf7f6bc772bfaaa2c2f4f8789a8
         name: Build rustdesk flatpak package for ${{ matrix.job.arch }}
         continue-on-error: false
         timeout-minutes: 30
         id: flatpak
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
+          RDGEN_FILENAME: ${{ env.filename }}
         with:
           arch: ${{ matrix.job.arch }}
           distro: ${{ matrix.job.distro }}
@@ -1661,6 +1822,8 @@ jobs:
             ls -l "${PWD}"
           dockerRunArgs: |
             --volume "${PWD}:/workspace"
+            --env RDGEN_APPNAME
+            --env RDGEN_FILENAME
           shell: /bin/bash
           install: |
             apt-get update -y
@@ -1671,16 +1834,16 @@ jobs:
             # (e.g. MyRustDesk -> MyMyRustDesk), so rewrite via placeholders
             # and keep a space-free ID for the manifest and the bundle.
             BUNDLE_ID="com.rustdesk.RustDesk"
-            if [ "${{ env.appname }}" != "rustdesk" ] && [ "${{ env.appname }}" != "RustDesk" ]; then
+            if [ "${RDGEN_APPNAME}" != "rustdesk" ] && [ "${RDGEN_APPNAME}" != "RustDesk" ]; then
               # Same as the AppImage job: the manifest's source path is rewritten to
               # <appname>.deb by the seds below, so the file must carry that name, and
               # the deb is moved aside first because `flatpak/*` globs it too.
               mv flatpak/rustdesk.deb /tmp/flatpak-payload.deb
               sed -ie "s|rustdesk|@@RDGEN_FLAT_0@@|g" flatpak/*
               sed -ie "s|RustDesk|@@RDGEN_FLAT_1@@|g" flatpak/*
-              sed -ie "s|@@RDGEN_FLAT_0@@|${{ env.appname }}|g" flatpak/*
-              sed -ie "s|@@RDGEN_FLAT_1@@|${{ env.appname }}|g" flatpak/*
-              mv /tmp/flatpak-payload.deb "flatpak/${{ env.appname }}.deb"
+              sed -ie "s|@@RDGEN_FLAT_0@@|${RDGEN_APPNAME}|g" flatpak/*
+              sed -ie "s|@@RDGEN_FLAT_1@@|${RDGEN_APPNAME}|g" flatpak/*
+              mv /tmp/flatpak-payload.deb "flatpak/${RDGEN_APPNAME}.deb"
               # The manifest's other source is the metainfo file. Those same seds rewrote
               # the REFERENCE to it without renaming the file on disk, so only the name
               # is left to fix; its contents are already rewritten.
@@ -1692,7 +1855,7 @@ jobs:
               # reject "com.My-Company.My-Company" with "Only last name segment
               # can contain -". Anything that still sanitises to nothing (all
               # digits/symbols) falls back to "app".
-              FLAT="$(printf '%s' "${{ env.appname }}" | tr -d ' ' | sed -E 's/[^A-Za-z0-9_-]+/_/g; s/^[^A-Za-z]+//; s/-+$//')"
+              FLAT="$(printf '%s' "${RDGEN_APPNAME}" | tr -d ' ' | sed -E 's/[^A-Za-z0-9_-]+/_/g; s/^[^A-Za-z]+//; s/-+$//')"
               if [ -z "$FLAT" ]; then
                 FLAT="app"
               fi
@@ -1713,29 +1876,37 @@ jobs:
             pushd flatpak
             git clone https://github.com/flathub/shared-modules.git --depth=1
             flatpak-builder --user --install-deps-from=flathub -y --force-clean --repo=repo ./build ./rustdesk.json
-            flatpak build-bundle ./repo ${{ env.filename }}-${{ matrix.job.arch }}.flatpak "$BUNDLE_ID"
+            flatpak build-bundle ./repo "${RDGEN_FILENAME}"-${{ matrix.job.arch }}.flatpak "$BUNDLE_ID"
 
       - name: send file to rdgen server
         if: ${{ env.rdgen == 'true' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_UUID: ${{ env.uuid }}
+          RDGEN_TOKEN: ${{ env.token }}
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 15
           shell: bash
           command: |
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./flatpak/${{ env.filename }}-${{ matrix.job.arch }}.flatpak" -F "uuid=${{ env.uuid }}" ${{ secrets.GENURL }}/save_custom_client
+            curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./flatpak/${RDGEN_FILENAME}-${{ matrix.job.arch }}.flatpak" -F "uuid=${RDGEN_UUID}" ${{ secrets.GENURL }}/save_custom_client
           
       - name: send file to api server
         if: ${{ env.rdgen == 'false' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_TOKEN: ${{ env.token }}
+          RDGEN_APISERVER: ${{ env.apiServer }}
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 15
           shell: bash
           command: |
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./flatpak/${{ env.filename }}-${{ matrix.job.arch }}.flatpak" ${{ env.apiServer }}/api/save_custom_client
+            curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./flatpak/${RDGEN_FILENAME}-${{ matrix.job.arch }}.flatpak" "${RDGEN_APISERVER}/api/save_custom_client"
 
   deploy:
     needs: [build-rustdesk-linux,build-flatpak,build-appimage]
@@ -1771,8 +1942,10 @@ jobs:
 
       - name: Set rdgen value
         if: ${{ env.rdgen == 'false' }}
+        env:
+          RDGEN_APISERVER: ${{ env.apiServer }}
         run: |
-          echo "STATUS_URL=${{ env.apiServer }}/api/updategh" >> $GITHUB_ENV
+          echo "STATUS_URL=${RDGEN_APISERVER}/api/updategh" >> $GITHUB_ENV
 
       - uses: geekyeggo/delete-artifact@176a747ab7e287e3ff4787bf8a148716375ca118 # v6
         continue-on-error: true

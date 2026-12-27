@@ -126,8 +126,10 @@ jobs:
 
       - name: Set rdgen value
         if: ${{ env.rdgen == 'false' }}
+        env:
+          RDGEN_APISERVER: ${{ env.apiServer }}
         run: |
-          echo "STATUS_URL=${{ env.apiServer }}/api/updategh" >> $env:GITHUB_ENV
+          echo "STATUS_URL=${env:RDGEN_APISERVER}/api/updategh" >> $env:GITHUB_ENV
 
       - name: Checkout source code
         if: ${{ env.VERSION != 'master' }}
@@ -148,21 +150,28 @@ jobs:
         continue-on-error: true
         if: ${{ inputs.app_version != '' }}
         shell: bash
+        env:
+          RDGEN_APP_VERSION: ${{ inputs.app_version }}
         run: |
-          sed -i -e 's|^version = ".*"|version = "${{ inputs.app_version }}"|' ./Cargo.toml
-          sed -i '/name = "rustdesk"/ {n; s/version = ".*"/version = "${{ inputs.app_version }}"/}' ./Cargo.lock
+          # an input of the dispatch, so it did not pass the check of decrypt-secrets
+          [[ "${RDGEN_APP_VERSION}" =~ ^[0-9A-Za-z.+-]+$ ]] || { echo "::error::app_version has a character that is not allowed"; exit 1; }
+          sed -i -e 's|^version = ".*"|version = "'"${RDGEN_APP_VERSION}"'"|' ./Cargo.toml
+          sed -i '/name = "rustdesk"/ {n; s/version = ".*"/version = "'"${RDGEN_APP_VERSION}"'"/}' ./Cargo.lock
           grep '^version = ' ./Cargo.toml
 
       - name: Apply allow_custom_update patch
         continue-on-error: true
         if: ${{ env.update_public_key != '' }}
         shell: bash
+        env:
+          RDGEN_DOWNLOADLINK: ${{ env.downloadLink }}
+          RDGEN_UPDATE_PUBLIC_KEY: ${{ env.update_public_key }}
         run: |
           curl -sSL -o allow_custom_update.py https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/.github/patches/allow_custom_update.py
           python3 allow_custom_update.py \
             --rustdesk-root . \
-            --update-url "${{ env.downloadLink}}/api/version/latest" \
-            --ed25519-public-key "${{ env.update_public_key }}"
+            --update-url "${RDGEN_DOWNLOADLINK}/api/version/latest" \
+            --ed25519-public-key "${RDGEN_UPDATE_PUBLIC_KEY}"
 
       - name: Restore bridge files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # master
@@ -184,30 +193,33 @@ jobs:
         if: env.appname != 'rustdesk'
         continue-on-error: true
         shell: bash
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
+          RDGEN_FILENAME: ${{ env.filename }}
         run: |
           # ./Cargo.toml
-          sed -i -e 's|description = "RustDesk Remote Desktop"|description = "${{ env.appname }}"|' ./Cargo.toml
-          sed -i -e 's|ProductName = "RustDesk"|ProductName = "${{ env.appname }}"|' ./Cargo.toml
-          sed -i -e 's|FileDescription = "RustDesk Remote Desktop"|FileDescription = "${{ env.appname }}"|' ./Cargo.toml
-          sed -i -e 's|OriginalFilename = "rustdesk.exe"|OriginalFilename = "${{ env.appname }}.exe"|' ./Cargo.toml
+          sed -i -e 's|description = "RustDesk Remote Desktop"|description = "'"${RDGEN_APPNAME}"'"|' ./Cargo.toml
+          sed -i -e 's|ProductName = "RustDesk"|ProductName = "'"${RDGEN_APPNAME}"'"|' ./Cargo.toml
+          sed -i -e 's|FileDescription = "RustDesk Remote Desktop"|FileDescription = "'"${RDGEN_APPNAME}"'"|' ./Cargo.toml
+          sed -i -e 's|OriginalFilename = "rustdesk.exe"|OriginalFilename = "'"${RDGEN_APPNAME}"'.exe"|' ./Cargo.toml
           # ./libs/portable/Cargo.toml
-          sed -i -e 's|description = "RustDesk Remote Desktop"|description = "${{ env.appname }}"|' ./libs/portable/Cargo.toml
-          sed -i -e 's|ProductName = "RustDesk"|ProductName = "${{ env.appname }}"|' ./libs/portable/Cargo.toml
-          sed -i -e 's|FileDescription = "RustDesk Remote Desktop"|FileDescription = "${{ env.appname }}"|' ./libs/portable/Cargo.toml
-          sed -i -e 's|OriginalFilename = "rustdesk.exe"|OriginalFilename = "${{ env.appname }}.exe"|' ./libs/portable/Cargo.toml
+          sed -i -e 's|description = "RustDesk Remote Desktop"|description = "'"${RDGEN_APPNAME}"'"|' ./libs/portable/Cargo.toml
+          sed -i -e 's|ProductName = "RustDesk"|ProductName = "'"${RDGEN_APPNAME}"'"|' ./libs/portable/Cargo.toml
+          sed -i -e 's|FileDescription = "RustDesk Remote Desktop"|FileDescription = "'"${RDGEN_APPNAME}"'"|' ./libs/portable/Cargo.toml
+          sed -i -e 's|OriginalFilename = "rustdesk.exe"|OriginalFilename = "'"${RDGEN_APPNAME}"'.exe"|' ./libs/portable/Cargo.toml
           # ./libs/portable/src/main.rs
-          sed -i -e 's|const APP_PREFIX: \&str = "rustdesk";|const APP_PREFIX: \&str = "${{ env.appname }}";|' ./libs/portable/src/main.rs
+          sed -i -e 's|const APP_PREFIX: \&str = "rustdesk";|const APP_PREFIX: \&str = "'"${RDGEN_APPNAME}"'";|' ./libs/portable/src/main.rs
           # ./flutter/windows/runner/Runner.rc
-          sed -i -e 's|"RustDesk Remote Desktop"|"${{ env.appname }}"|' ./flutter/windows/runner/Runner.rc
-          sed -i -e 's|VALUE "InternalName", "rustdesk" "\0"|VALUE "InternalName", "${{ env.appname }}" "\0"|' ./flutter/windows/runner/Runner.rc
-          sed -i -e 's|"rustdesk.exe"|"${{ env.filename }}"|' ./flutter/windows/runner/Runner.rc
-          sed -i -e 's|"RustDesk"|"${{ env.appname }}"|' ./flutter/windows/runner/Runner.rc
+          sed -i -e 's|"RustDesk Remote Desktop"|"'"${RDGEN_APPNAME}"'"|' ./flutter/windows/runner/Runner.rc
+          sed -i -e 's|VALUE "InternalName", "rustdesk" "\0"|VALUE "InternalName", "'"${RDGEN_APPNAME}"'" "\0"|' ./flutter/windows/runner/Runner.rc
+          sed -i -e 's|"rustdesk.exe"|"'"${RDGEN_FILENAME}"'"|' ./flutter/windows/runner/Runner.rc
+          sed -i -e 's|"RustDesk"|"'"${RDGEN_APPNAME}"'"|' ./flutter/windows/runner/Runner.rc
           # ./src/lang/en.rs
           # The in-app "Powered by" link is removed at runtime through
           # hide-powered-by-me=Y in custom_.txt (see generate_custom_client),
           # so the powered_by_me translations are left alone.
-          find ./src/lang -name "*.rs" -exec sed -i -e 's|RustDesk|${{ env.appname }}|' {} \;
-          sed -i -e 's|RustDesk|${{ env.appname }}|' ./res/msi/Package/License.rtf
+          find ./src/lang -name "*.rs" -exec sed -i -e 's|RustDesk|'"${RDGEN_APPNAME}"'|' {} \;
+          sed -i -e 's|RustDesk|'"${RDGEN_APPNAME}"'|' ./res/msi/Package/License.rtf
 
       - name: fix registry if appname has a space
         if: contains(env.appname, ' ')
@@ -233,48 +245,54 @@ jobs:
         if: env.compname != 'Purslane Ltd'
         continue-on-error: true
         shell: bash
+        env:
+          RDGEN_COMPNAME: ${{ env.compname }}
         run: |
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./res/msi/preprocess.py
-          sed -i -e 's|r"Purslane(?: Tech Pte\\.)? Ltd"|"${{ env.compname }}"|' ./res/msi/preprocess.py
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./flutter/windows/runner/Runner.rc
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./Cargo.toml
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./libs/portable/Cargo.toml
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./res/msi/Package/License.rtf
-          sed -i -e 's|Purslane Tech Pte. Ltd.|${{ env.compname }}|' ./src/main.rs
-          sed -i -e 's|Purslane Ltd|${{ env.compname }}|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e 's|PURSLANE|${{ env.compname }}|' ./res/msi/preprocess.py
-          sed -i -e 's|Purslane Ltd|${{ env.compname }}|' ./res/msi/preprocess.py
-          sed -i -e 's|Purslane Ltd|${{ env.compname }}|' ./flutter/windows/runner/Runner.rc
-          sed -i -e 's|Purslane Ltd|${{ env.compname }}|' ./Cargo.toml
-          sed -i -e 's|Purslane Ltd|${{ env.compname }}|' ./libs/portable/Cargo.toml
-          sed -i -e 's|Purslane Ltd|${{ env.compname }}|' ./res/msi/Package/License.rtf
-          sed -i -e 's|Purslane Ltd|${{ env.compname }}|' ./src/main.rs
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./res/msi/preprocess.py
+          sed -i -e 's|r"Purslane(?: Tech Pte\\.)? Ltd"|"'"${RDGEN_COMPNAME}"'"|' ./res/msi/preprocess.py
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./flutter/windows/runner/Runner.rc
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./Cargo.toml
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./libs/portable/Cargo.toml
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./res/msi/Package/License.rtf
+          sed -i -e 's|Purslane Tech Pte. Ltd.|'"${RDGEN_COMPNAME}"'|' ./src/main.rs
+          sed -i -e 's|Purslane Ltd|'"${RDGEN_COMPNAME}"'|' ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e 's|PURSLANE|'"${RDGEN_COMPNAME}"'|' ./res/msi/preprocess.py
+          sed -i -e 's|Purslane Ltd|'"${RDGEN_COMPNAME}"'|' ./res/msi/preprocess.py
+          sed -i -e 's|Purslane Ltd|'"${RDGEN_COMPNAME}"'|' ./flutter/windows/runner/Runner.rc
+          sed -i -e 's|Purslane Ltd|'"${RDGEN_COMPNAME}"'|' ./Cargo.toml
+          sed -i -e 's|Purslane Ltd|'"${RDGEN_COMPNAME}"'|' ./libs/portable/Cargo.toml
+          sed -i -e 's|Purslane Ltd|'"${RDGEN_COMPNAME}"'|' ./res/msi/Package/License.rtf
+          sed -i -e 's|Purslane Ltd|'"${RDGEN_COMPNAME}"'|' ./src/main.rs
              
       - name: change url to custom
         if: env.urlLink != 'https://rustdesk.com'
         continue-on-error: true
         shell: bash
+        env:
+          RDGEN_URLLINK: ${{ env.urlLink }}
         run: |
-          sed -i -e 's|Homepage: https://rustdesk.com|Homepage: ${{ env.urlLink }}|' ./build.py
-          sed -i -e "s|launchUrl(Uri.parse('https://rustdesk.com'));|launchUrl(Uri.parse('${{ env.urlLink }}'));|" ./flutter/lib/common.dart
-          sed -i -e "s|launchUrlString('https://rustdesk.com');|launchUrlString('${{ env.urlLink }}');|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${{ env.urlLink }}/privacy.html')|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
-          sed -i -e "s|const url = 'https://rustdesk.com/';|const url = '${{ env.urlLink }}';|" ./flutter/lib/mobile/pages/settings_page.dart
-          sed -i -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${{ env.urlLink }}/privacy.html')|" ./flutter/lib/mobile/pages/settings_page.dart
-          sed -i -e "s|https://rustdesk.com/privacy.html|${{ env.urlLink }}/privacy.html|" ./flutter/lib/desktop/pages/install_page.dart
-          sed -i -e "s|rustdesk.com|${{ env.urlLink }}|" ./res/msi/Package/License.rtf
+          sed -i -e 's|Homepage: https://rustdesk.com|Homepage: '"${RDGEN_URLLINK}"'|' ./build.py
+          sed -i -e "s|launchUrl(Uri.parse('https://rustdesk.com'));|launchUrl(Uri.parse('${RDGEN_URLLINK}'));|" ./flutter/lib/common.dart
+          sed -i -e "s|launchUrlString('https://rustdesk.com');|launchUrlString('${RDGEN_URLLINK}');|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${RDGEN_URLLINK}/privacy.html')|" ./flutter/lib/desktop/pages/desktop_setting_page.dart
+          sed -i -e "s|const url = 'https://rustdesk.com/';|const url = '${RDGEN_URLLINK}';|" ./flutter/lib/mobile/pages/settings_page.dart
+          sed -i -e "s|launchUrlString('https://rustdesk.com/privacy.html')|launchUrlString('${RDGEN_URLLINK}/privacy.html')|" ./flutter/lib/mobile/pages/settings_page.dart
+          sed -i -e "s|https://rustdesk.com/privacy.html|${RDGEN_URLLINK}/privacy.html|" ./flutter/lib/desktop/pages/install_page.dart
+          sed -i -e "s|rustdesk.com|${RDGEN_URLLINK}|" ./res/msi/Package/License.rtf
 
       - name: change download link to custom
         if: env.downloadLink != 'https://rustdesk.com/download'
         continue-on-error: true
         shell: bash
+        env:
+          RDGEN_DOWNLOADLINK: ${{ env.downloadLink }}
         run: |
-          sed -i -e 's|https://rustdesk.com/download|${{ env.downloadLink }}|' ./flutter/lib/desktop/pages/desktop_home_page.dart
-          sed -i -e 's|https://rustdesk.com/download|${{ env.downloadLink }}|' ./flutter/lib/mobile/pages/connection_page.dart
-          sed -i -e 's|https://rustdesk.com/download|${{ env.downloadLink }}|' ./src/ui/index.tis
-          sed -i -e 's|&download_url|"${{ env.downloadLink }}"|' ./src/updater.rs
-          sed -i -e 's|$downloadUrl/$downloadFile|${{ env.downloadLink }}|' ./flutter/lib/desktop/widgets/update_progress.dart
+          sed -i -e 's|https://rustdesk.com/download|'"${RDGEN_DOWNLOADLINK}"'|' ./flutter/lib/desktop/pages/desktop_home_page.dart
+          sed -i -e 's|https://rustdesk.com/download|'"${RDGEN_DOWNLOADLINK}"'|' ./flutter/lib/mobile/pages/connection_page.dart
+          sed -i -e 's|https://rustdesk.com/download|'"${RDGEN_DOWNLOADLINK}"'|' ./src/ui/index.tis
+          sed -i -e 's|&download_url|"'"${RDGEN_DOWNLOADLINK}"'"|' ./src/updater.rs
+          sed -i -e 's|$downloadUrl/$downloadFile|'"${RDGEN_DOWNLOADLINK}"'|' ./flutter/lib/desktop/widgets/update_progress.dart
 
       - name: set server, serverPort, key, and apiserver
         continue-on-error: true
@@ -400,12 +418,16 @@ jobs:
       - name: magick stuff
         if: ${{ env.iconlink_url != 'false' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_ICONLINK_URL: ${{ env.iconlink_url }}
+          RDGEN_ICONLINK_FILE: ${{ env.iconlink_file }}
+          RDGEN_ICONLINK_UUID: ${{ env.iconlink_uuid }}
         with:
           timeout_minutes: 1
           max_attempts: 3
           shell: pwsh
           command: |
-            Invoke-WebRequest -Uri ${{ env.iconlink_url }}/get_png?filename=${{ env.iconlink_file }}"&"uuid=${{ env.iconlink_uuid }} -OutFile ./res/iconx.png 
+            Invoke-WebRequest -Uri "${env:RDGEN_ICONLINK_URL}/get_png?filename=${env:RDGEN_ICONLINK_FILE}&uuid=${env:RDGEN_ICONLINK_UUID}" -OutFile ./res/iconx.png 
             mv ./res/icon.ico ./res/icon.ico.bak
             mv ./res/icon.png ./res/icon.png.bak
             mv ./res/tray-icon.ico ./res/tray-icon.ico.bak
@@ -533,13 +555,17 @@ jobs:
       - name: logo stuff
         if: ${{ env.logolink_url != 'false' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_LOGOLINK_URL: ${{ env.logolink_url }}
+          RDGEN_LOGOLINK_FILE: ${{ env.logolink_file }}
+          RDGEN_LOGOLINK_UUID: ${{ env.logolink_uuid }}
         with:
           timeout_minutes: 1
           max_attempts: 3
           shell: pwsh
           continue_on_error: true
           command: |
-            Invoke-WebRequest -Uri ${{ env.logolink_url }}/get_png?filename=${{ env.logolink_file }}"&"uuid=${{ env.logolink_uuid }} -OutFile ./rustdesk/data/flutter_assets/assets/logo.png
+            Invoke-WebRequest -Uri "${env:RDGEN_LOGOLINK_URL}/get_png?filename=${env:RDGEN_LOGOLINK_FILE}&uuid=${env:RDGEN_LOGOLINK_UUID}" -OutFile ./rustdesk/data/flutter_assets/assets/logo.png
 
       - name: find Runner.res
         # Windows: find Runner.res (compiled from ./flutter/windows/runner/Runner.rc), copy to ./Runner.res
@@ -594,18 +620,22 @@ jobs:
 
       - name: Create custom.txt file
         shell: bash
+        env:
+          RDGEN_CUSTOM: ${{ env.custom }}
         run: |
-          echo -n "${{ env.custom }}" | cat > ./rustdesk/custom_.txt
+          echo -n "${RDGEN_CUSTOM}" | cat > ./rustdesk/custom_.txt
 
       - name: Build self-extracted executable
         shell: bash
         if: env.UPLOAD_ARTIFACT == 'true'
+        env:
+          RDGEN_APPNAME: ${{ env.appname }}
         run: |
-          mv "./rustdesk/rustdesk.exe" "./rustdesk/${{ env.appname }}.exe" || echo "rustdesk.exe"
+          mv "./rustdesk/rustdesk.exe" "./rustdesk/${RDGEN_APPNAME}.exe" || echo "rustdesk.exe"
           sed -i '/dpiAware/d' res/manifest.xml
           pushd ./libs/portable
           pip3 install -r requirements.txt
-          python3 ./generate.py -f ../../rustdesk/ -o . -e "../../rustdesk/${{ env.appname }}.exe"
+          python3 ./generate.py -f ../../rustdesk/ -o . -e "../../rustdesk/${RDGEN_APPNAME}.exe"
           popd
           mkdir -p ./SignOutput
           mv ./target/release/rustdesk-portable-packer.exe "./SignOutput/rustdesk.exe"
@@ -617,6 +647,7 @@ jobs:
         continue-on-error: true
         if: env.UPLOAD_ARTIFACT == 'true'
         env:
+          RDGEN_APPNAME: ${{ env.appname }}
           APP_VERSION: ${{ inputs.app_version }}
         run: |
           # MSI ProductVersion must be numeric, so strip build metadata such as
@@ -626,8 +657,8 @@ jobs:
           if ($env:APP_VERSION -match '^(\d+)\.(\d+)\.(\d+)') {
             $msiVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3])"
           }
-          $myappname = "${{ env.appname }}" -replace '\s','_'
-          cp "rustdesk/${{ env.appname }}.exe" "rustdesk/${myappname}.exe" -ErrorAction SilentlyContinue
+          $myappname = "${env:RDGEN_APPNAME}" -replace '\s','_'
+          cp "rustdesk/${env:RDGEN_APPNAME}.exe" "rustdesk/${myappname}.exe" -ErrorAction SilentlyContinue
           pushd ./res/msi
           if ($msiVersion) {
             python preprocess.py --app-name "$myappname" --arp -d ../../rustdesk --version "$msiVersion"
@@ -669,35 +700,55 @@ jobs:
           Remove-Item ./SignOutput/signed_files.zip
 
       - name: rename rustdesk.exe to filename.exe
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
         run: |
-          mv ./SignOutput/rustdesk.exe "./SignOutput/${{ env.filename }}.exe" || echo "rustdesk"
+          mv ./SignOutput/rustdesk.exe "./SignOutput/${env:RDGEN_FILENAME}.exe" || echo "rustdesk"
 
       - name: rename rustdesk.msi to filename.msi
         continue-on-error: true
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
         run: |
-          mv ./SignOutput/rustdesk.msi "./SignOutput/${{ env.filename }}.msi" || echo "rustdesk"
+          mv ./SignOutput/rustdesk.msi "./SignOutput/${env:RDGEN_FILENAME}.msi" || echo "rustdesk"
 
       - name: send file to rdgen server
         if: ${{ env.rdgen == 'true' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_UUID: ${{ env.uuid }}
+          RDGEN_TOKEN: ${{ env.token }}
         with:
           timeout_minutes: 1
           max_attempts: 3
           shell: bash
           command: |
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./SignOutput/${{ env.filename }}.exe" -F "uuid=${{ env.uuid }}" ${{ secrets.GENURL }}/save_custom_client
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./SignOutput/${{ env.filename }}.msi" -F "uuid=${{ env.uuid }}" ${{ secrets.GENURL }}/save_custom_client || true
+            curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./SignOutput/${RDGEN_FILENAME}.exe" -F "uuid=${RDGEN_UUID}" ${{ secrets.GENURL }}/save_custom_client || exit 1
+            if [ -f "./SignOutput/${RDGEN_FILENAME}.msi" ]; then
+              curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./SignOutput/${RDGEN_FILENAME}.msi" -F "uuid=${RDGEN_UUID}" ${{ secrets.GENURL }}/save_custom_client || exit 1
+            else
+              echo "::warning::./SignOutput/${RDGEN_FILENAME}.msi was not built"
+            fi
 
       - name: send file to api server
         if: ${{ env.rdgen == 'false' }}
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        env:
+          RDGEN_FILENAME: ${{ env.filename }}
+          RDGEN_TOKEN: ${{ env.token }}
+          RDGEN_APISERVER: ${{ env.apiServer }}
         with:
           timeout_minutes: 1
           max_attempts: 3
           shell: bash
           command: |
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./SignOutput/${{ env.filename }}.exe" ${{ env.apiServer }}/api/save_custom_client
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./SignOutput/${{ env.filename }}.msi" ${{ env.apiServer }}/api/save_custom_client || true
+            curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./SignOutput/${RDGEN_FILENAME}.exe" "${RDGEN_APISERVER}/api/save_custom_client" || exit 1
+            if [ -f "./SignOutput/${RDGEN_FILENAME}.msi" ]; then
+              curl -i --fail-with-body -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${RDGEN_TOKEN}" -F "file=@./SignOutput/${RDGEN_FILENAME}.msi" "${RDGEN_APISERVER}/api/save_custom_client" || exit 1
+            else
+              echo "::warning::./SignOutput/${RDGEN_FILENAME}.msi was not built"
+            fi
 
   cleanup:
     needs: [build-for-windows-flutter]

@@ -21,7 +21,10 @@ runs:
       env:
         PYTHONUTF8: "1"
         PYTHONIOENCODING: "utf-8"
+        ZIP_PATH: ${{ inputs.zip_path }}
+        ZIP_PASSWORD: ${{ inputs.zip_password }}
       run: |
+        import re
         import sys
         import io
         import pyzipper
@@ -34,10 +37,18 @@ runs:
         sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
         sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
-        with pyzipper.AESZipFile('${{ inputs.zip_path }}') as zf:
-            zf.setpassword('${{ inputs.zip_password }}'.encode())
+        with pyzipper.AESZipFile(os.environ['ZIP_PATH']) as zf:
+            zf.setpassword(os.environ['ZIP_PASSWORD'].encode())
             with zf.open('secrets.json') as f:
                 secrets = json.load(f)
+
+        # A newline adds a variable to the environment of every later step (BASH_ENV, PATH); the
+        # other characters mean something in the shell, sed, spec and source texts that the values
+        # are written into. The server refuses them already (rdgenerator/validation.py).
+        unsafe = re.compile('[\x00-\x1f\x7f-\x9f\u2028\u2029"\'`$\\\\|&;<>{}]')
+        for key, value in secrets.items():
+            if not re.fullmatch('[A-Za-z][A-Za-z0-9_]*', key) or not isinstance(value, str) or unsafe.search(value):
+                sys.exit(f"::error::secrets.json: {key!a} has a value that is not allowed")
 
         with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as env_file:
             for key, value in secrets.items():
